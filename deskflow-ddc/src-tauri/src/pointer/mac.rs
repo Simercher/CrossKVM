@@ -67,7 +67,17 @@ pub fn screen_lit() -> bool {
             .any(|display| unsafe { CGDisplayIsAsleep(*display) } == 0)
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Stands in for the real cursor in tests that move it.
+    pub(crate) static TEST_CURSOR: std::cell::Cell<Option<Point>> = const { std::cell::Cell::new(None) };
+}
+
 pub fn cursor() -> Result<Point> {
+    #[cfg(test)]
+    if let Some(point) = TEST_CURSOR.get() {
+        return Ok(point);
+    }
     unsafe {
         let event = CGEventCreate(std::ptr::null());
         ensure!(!event.is_null(), "无法获取鼠标坐标");

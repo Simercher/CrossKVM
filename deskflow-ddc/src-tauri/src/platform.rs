@@ -499,6 +499,16 @@ impl Platform {
             }
         }
     }
+    /// Ask the running engine for an explicit edge lock state; its log confirms it.
+    pub async fn inject_edge_lock(&self, locked: bool) -> Result<()> {
+        ensure!(
+            platform() == "darwin",
+            "共享运行时，当前系统只能用快捷键更改边界锁定"
+        );
+        let action = if locked { "lock-on" } else { "lock-off" };
+        self.run(self.input_helper(), &[action.into()]).await?;
+        Ok(())
+    }
     pub async fn point(&self, x: f64, y: f64) -> Result<()> {
         self.point_with_nudge(x, y, (0, 0)).await
     }

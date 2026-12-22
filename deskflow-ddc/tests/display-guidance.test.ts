@@ -62,6 +62,7 @@ function makeSnapshot(overrides: Partial<Snapshot> = {}): Snapshot {
     activeDeviceId: 'local-1',
     displayDeviceId: 'local-1',
     switching: false,
+    edgeLocked: false,
     pairingCode: 'SB1-TEST',
     hasSavedPairing: true,
     dependencies: { deskflow: true, displayControl: true, accessibility: true },

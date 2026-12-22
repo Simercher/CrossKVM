@@ -93,6 +93,15 @@ const exactRuntimeMessages: Record<string, string> = {
     'Connection lost; keyboard, mouse and picture are back on the host computer',
   '连接已断开，无法确认画面是否已回到键鼠提供端；如果看不到画面，请使用显示器自身的按键选择键鼠提供端的输入源':
     'Connection lost, and the picture could not be confirmed on the host computer. If you cannot see it, use the buttons on the monitor to select the host computer’s input',
+  '边界锁定快捷键格式无效': 'The edge lock hotkey is not valid',
+  '边界锁定快捷键与切换快捷键相同，请选择其他组合':
+    'The edge lock hotkey is the same as the switch hotkey. Choose another combination',
+  '边界锁定快捷键与锁定 Windows 接收端的快捷键相同，请选择其他组合':
+    'The edge lock hotkey is the same as the hotkey that locks the Windows receiver. Choose another combination',
+  '键鼠引擎没有确认边界锁定的更改，边界可能仍被锁定；请重试，若仍失败请重新开始共享':
+    'The engine did not confirm the edge lock change, so the edges may still be locked. Try again, or restart sharing if it keeps failing',
+  '共享运行时，当前系统只能用快捷键更改边界锁定':
+    'While sharing, this system can only change the edge lock with the hotkey',
   '控制台会话切换后无法重启服务引擎':
     'Failed to restart service engine after Windows console session switch',
   '后台服务只接受用户会话':
@@ -150,6 +159,15 @@ const patternRuntimeMessages: Array<[RegExp, (...args: string[]) => string]> = [
   [
     /^锁屏快捷键注册失败，将自动重试：(.+)$/,
     (_, detail) => `Failed to register lock hotkey (will retry): ${translateRuntimeMessage(detail)}`,
+  ],
+  [
+    /^边界锁定快捷键注册失败，将自动重试：(.+)$/,
+    (_, detail) =>
+      `Failed to register edge lock hotkey (will retry): ${translateRuntimeMessage(detail)}`,
+  ],
+  [
+    /^保存边界锁定状态失败：(.+)$/,
+    (_, detail) => `Failed to save the edge lock state: ${translateRuntimeMessage(detail)}`,
   ],
   [
     /^登录启动项检测失败：(.+)$/,

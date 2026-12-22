@@ -9,6 +9,9 @@ mod display_source;
 mod emergency_return;
 use display_source::DisplaySource;
 pub(crate) use display_source::SourcePrompt;
+mod edge_lock;
+#[cfg(feature = "desktop")]
+pub(crate) use edge_lock::{EdgeLockNotice, HotkeySource};
 mod output_switch;
 mod progress;
 pub use output_switch::RestoreRequest as OutputRestoreRequest;
@@ -105,6 +108,8 @@ pub struct Snapshot {
     pub listening: bool,
     pub connected: bool,
     pub engine: String,
+    /// The lock as the engine applies it; the saved choice while no engine runs.
+    pub edge_locked: bool,
     pub engine_source: String,
     pub windows_service: crate::windows_service::Status,
     pub peer: Option<Peer>,
@@ -161,6 +166,7 @@ impl Snapshot {
             listening: false,
             connected: false,
             engine: "stopped".into(),
+            edge_locked: store.value.edge_locked,
             engine_source: "bundled".into(),
             windows_service: crate::windows_service::Status::default(),
             peer: None,
@@ -361,6 +367,7 @@ pub struct Runtime {
     pub actions: Mutex<()>,
     commands: Mutex<()>,
     switch_protection: switch_protection::Protection,
+    edge_lock: edge_lock::EdgeLock,
     effects: Mutex<()>,
     command_pending: AtomicBool,
     keyboard_pending: AtomicU64,
@@ -436,6 +443,7 @@ impl Runtime {
             actions: Mutex::new(()),
             commands: Mutex::new(()),
             switch_protection: switch_protection::Protection::default(),
+            edge_lock: edge_lock::EdgeLock::default(),
             effects: Mutex::new(()),
             command_pending: AtomicBool::new(false),
             keyboard_pending: AtomicU64::new(0),
@@ -497,10 +505,14 @@ impl Runtime {
         });
         // Clipboard cache holds only ephemeral peer copies; never reuse across runs.
         runtime.clipboard.cleanup_cache();
-        runtime.start_pointer_poll();
-        runtime.start_system_events();
-        runtime.start_clipboard_watch();
+        runtime.start_background();
         Ok(runtime)
+    }
+    fn start_background(self: &Arc<Self>) {
+        self.start_pointer_poll();
+        self.start_edge_lock();
+        self.start_system_events();
+        self.start_clipboard_watch();
     }
     pub async fn snapshot(&self) -> Snapshot {
         self.inner.lock().await.state.clone()
@@ -1380,6 +1392,7 @@ mod tests {
                     fingerprint: "a".repeat(64),
                 }),
                 last_verified_address: None,
+                edge_locked: false,
             },
             pairing: protocol::new_pairing(),
         };

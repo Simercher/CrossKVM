@@ -10,6 +10,7 @@ import {
 import { Button, Card, HelpTip, Kbd } from './ui/primitives'
 import { MonitorTopology } from './MonitorTopology'
 import { DisplaySourcePicker } from './DisplaySourcePicker'
+import { EdgeLockCard } from './EdgeLockCard'
 import type { Action, Snapshot } from '../shared/types'
 import { shortDeviceName } from '../shared/workspace'
 import { translateRuntimeMessage } from '../i18n/runtime-messages'
@@ -504,6 +505,8 @@ export function DashboardPage({
           </Card>
         </div>
       )}
+
+      {!displayOnly && <EdgeLockCard state={state} busy={busy} onAction={onAction} />}
 
       {/* Full-width Shortcut Row */}
       <Card

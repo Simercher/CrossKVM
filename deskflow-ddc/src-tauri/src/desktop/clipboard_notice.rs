@@ -161,6 +161,32 @@ fn tray_title(
     })
 }
 
+/// The text for the place shared by all notices. `None` leaves it alone: an edge
+/// lock notice is showing, and the place is refreshed when that one ends.
+#[cfg(any(target_os = "macos", test))]
+fn next_title(
+    edge_lock_showing: bool,
+    notice: Option<&ClipboardNotice>,
+    returned: Option<crate::runtime::ReturnNotice>,
+) -> Option<Option<String>> {
+    (!edge_lock_showing).then(|| tray_title(notice, returned))
+}
+
+/// Show a short text where clipboard notices appear, until refresh_locale.
+pub(super) fn show_text(app: &tauri::AppHandle, text: &str) {
+    #[cfg(target_os = "macos")]
+    if let Some(tray) = app.tray_by_id("main-tray") {
+        let _ = tray.set_title(Some(format!(" {text}")));
+    }
+    #[cfg(windows)]
+    {
+        let _ = app;
+        win_hud::show(text);
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    let _ = (app, text);
+}
+
 fn apply_notice(app: &tauri::AppHandle, notice: Option<&ClipboardNotice>) {
     #[cfg(target_os = "macos")]
     {
@@ -168,13 +194,17 @@ fn apply_notice(app: &tauri::AppHandle, notice: Option<&ClipboardNotice>) {
             let returned = app
                 .try_state::<Arc<Runtime>>()
                 .and_then(|runtime| runtime.current_return_notice());
-            let title = tray_title(notice, returned);
-            let _ = tray.set_title(title.as_deref());
+            if let Some(title) = next_title(edge_lock::notice_showing(), notice, returned) {
+                let _ = tray.set_title(title.as_deref());
+            }
         }
     }
     #[cfg(windows)]
     {
         let _ = app;
+        if edge_lock::notice_showing() {
+            return;
+        }
         match notice {
             Some(n) => win_hud::show(&format_hud_text(n)),
             None => win_hud::hide(),
@@ -555,5 +585,27 @@ mod tests {
             Some(" 请检查显示器输入源")
         );
         assert_eq!(tray_title(None, None), None);
+    }
+
+    #[tokio::test]
+    async fn a_return_notice_waits_behind_an_edge_lock_notice_until_it_is_clicked() {
+        use crate::runtime::ReturnNotice;
+        crate::i18n::set_locale("zh-CN");
+        let directory = tempfile::tempdir().unwrap();
+        let runtime = crate::runtime::test_runtime(directory.path());
+        let place = |edge_lock_showing| {
+            next_title(edge_lock_showing, None, runtime.current_return_notice())
+        };
+        runtime.show_return_notice(ReturnNotice::Returned);
+        assert_eq!(place(true), None, "the edge lock notice stays");
+        assert_eq!(place(false), Some(Some(" 已返回 Mac".into())));
+        // A newer reason that arrives meanwhile is the one that comes back.
+        runtime.show_return_notice(ReturnNotice::CheckInput);
+        assert_eq!(place(true), None);
+        assert_eq!(place(false), Some(Some(" 请检查显示器输入源".into())));
+        // A click while the edge lock notice shows leaves that one in place.
+        runtime.dismiss_return_notice();
+        assert_eq!(place(true), None);
+        assert_eq!(place(false), Some(None));
     }
 }

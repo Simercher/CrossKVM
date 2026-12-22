@@ -30,7 +30,17 @@ import { setLocale, t, useLocale, type Locale } from '../i18n'
 import { translateRuntimeMessage } from '../i18n/runtime-messages'
 import type { Action, Config, ModifierMapping, OperationMode, ScreenSide, Snapshot, StartupPreferences } from '../shared/types'
 import type { ActionRunner } from '../shared/workspace'
+import { DEFAULT_LOCK_SHORTCUT, lockShortcutConflict } from '../shared/config'
 import { cn } from '../lib/utils'
+
+const LOCK_SHORTCUTS = [
+  DEFAULT_LOCK_SHORTCUT,
+  'control+alt+K',
+  'control+alt+shift+K',
+  'control+alt+F8',
+  'control+alt+F9',
+  'control+alt+F11',
+]
 
 export interface SettingsPageProps {
   state: Snapshot
@@ -186,6 +196,12 @@ export function SettingsPage({
     disabled: windowsHost && /\+F12$/.test(s),
   }))
 
+  const lockShortcutOptions = [...new Set([...LOCK_SHORTCUTS, draft.lockShortcut])].map((s) => ({
+    value: s,
+    label: formatShortcut(s),
+  }))
+  const lockShortcutIssue = displayOnly ? null : lockShortcutConflict(draft)
+
   const clipboardSizeOptions = [
     { value: '1', label: '1 MB' },
     { value: '4', label: '4 MB' },
@@ -195,7 +211,7 @@ export function SettingsPage({
   ]
 
   function submitSave() {
-    if (locked || !dirty || reservedShortcut) return
+    if (locked || !dirty || reservedShortcut || lockShortcutIssue) return
     onAction({ type: 'save', config: value() })
   }
 
@@ -423,6 +439,26 @@ export function SettingsPage({
           )}
           {!displayOnly && (
             <>
+              <SettingRow
+                title={t('边界锁定快捷键')}
+                meta={t('锁定或解锁屏幕边缘切换；鼠标在另一台电脑上时也有效。停止共享后可修改。')}
+              >
+                <FlatSelect
+                  value={draft.lockShortcut}
+                  onValueChange={(v) => patch({ lockShortcut: v })}
+                  disabled={locked || !isHost}
+                  options={lockShortcutOptions}
+                />
+              </SettingRow>
+              {lockShortcutIssue && (
+                <div
+                  className="flex items-center gap-2 border-b border-border bg-muted/40 px-5 py-2.5 text-[12px] text-foreground"
+                  role="alert"
+                >
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" />
+                  <span>{lockShortcutIssue}</span>
+                </div>
+              )}
               <SettingRow
                 title={t('恢复到键鼠提供端')}
                 meta={t('保留快捷键，出现异常时尝试退回提供端。')}
@@ -937,7 +973,11 @@ export function SettingsPage({
             <Button variant="soft" size="sm" disabled={locked} onClick={reset}>
               {t('放弃修改')}
             </Button>
-            <Button size="sm" disabled={locked || reservedShortcut} onClick={submitSave}>
+            <Button
+              size="sm"
+              disabled={locked || reservedShortcut || !!lockShortcutIssue}
+              onClick={submitSave}
+            >
               {displayOnly ? t('保存切换设置') : t('保存共享设置')}
             </Button>
           </div>

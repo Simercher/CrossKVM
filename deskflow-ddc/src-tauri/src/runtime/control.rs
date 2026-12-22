@@ -1002,6 +1002,15 @@ impl Runtime {
                 .await;
         }
         *guard = None;
+        drop(guard);
+        // A running switch can hold up the rest of the cleanup for seconds. The
+        // edge lock must not send commands to this engine meanwhile.
+        let mut i = self.inner.lock().await;
+        if self.session_matches(epoch, id) {
+            i.state.engine = "stopped".into();
+        }
+        drop(i);
+        self.publish();
         true
     }
     pub(super) async fn cleanup_session(self: &Arc<Self>, epoch: u64, id: u64) {
@@ -1386,6 +1395,10 @@ impl Runtime {
             "cross-screen" => {
                 let s = self.snapshot().await;
                 ensure!(s.config.role == "host" && keep_mode(&s), "当前不能跨屏");
+                // Not an error: the receiver would report every locked push.
+                if s.edges_locked() {
+                    return Ok(json!(true));
+                }
                 // When the host's native incoming edge is open, Deskflow can
                 // switch input back to the host milliseconds before the client's
                 // 16ms pointer poll RPC arrives. Treat that race as idempotent.

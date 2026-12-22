@@ -275,18 +275,21 @@ impl Runtime {
         let side = local_side(&s);
         let before = pointer::cursor()?;
         let p = pointer::landing(b, before, side);
-        self.trace(
-            "input.receiverLanded",
-            json!({
-                "session": id,
-                "role": s.config.role,
-                "before": before,
-                "target": p,
-                "bounds": b,
-                "side": side,
-            }),
-        )
-        .await;
+        // Every push past a locked edge lands here; do not flood the log.
+        if !s.edges_locked() {
+            self.trace(
+                "input.receiverLanded",
+                json!({
+                    "session": id,
+                    "role": s.config.role,
+                    "before": before,
+                    "target": p,
+                    "bounds": b,
+                    "side": side,
+                }),
+            )
+            .await;
+        }
         self.platform.point(p.x, p.y).await
     }
     pub(super) async fn recover_pointer(&self, id: u64) -> Result<()> {
@@ -338,6 +341,7 @@ impl Runtime {
                                         local_side(s).to_owned(),
                                         (cfg!(target_os = "macos") || cfg!(windows))
                                             && s.config.role == "host",
+                                        s.edges_locked(),
                                     )
                                 })
                         } else {
@@ -374,7 +378,7 @@ impl Runtime {
                     previous = None;
                     continue;
                 }
-                let Some((panel, side, fast_return)) = selected else {
+                let Some((panel, side, fast_return, locked)) = selected else {
                     previous = None;
                     continue;
                 };
@@ -382,7 +386,10 @@ impl Runtime {
                     previous = None;
                     continue;
                 };
-                let position = previous.and_then(|p| pointer::seam(p, point, &panel.bounds, &side));
+                // A locked edge is no crossing; returning a stray cursor still works.
+                let position = previous
+                    .filter(|_| !locked)
+                    .and_then(|p| pointer::seam(p, point, &panel.bounds, &side));
                 previous = Some(point);
                 if position.is_some() || !panel.bounds.contains(point) {
                     previous = None;
@@ -486,6 +493,10 @@ impl Runtime {
         let link = self.link.lock().await.clone().context("共享会话已结束")?;
         let s = self.snapshot().await;
         if let Some(position) = position {
+            // The lock may have changed after the crossing was sampled.
+            if s.edges_locked() {
+                return Ok(());
+            }
             self.trace(
                 "input.seamTriggered",
                 json!({
@@ -565,6 +576,7 @@ pub(super) mod tests {
                 },
                 trusted_peer: None,
                 last_verified_address: None,
+                edge_locked: false,
             },
             pairing: protocol::new_pairing(),
         };
@@ -615,6 +627,7 @@ pub(super) mod tests {
             actions: Mutex::new(()),
             commands: Mutex::new(()),
             switch_protection: switch_protection::Protection::immediate(),
+            edge_lock: edge_lock::EdgeLock::default(),
             effects: Mutex::new(()),
             command_pending: AtomicBool::new(false),
             keyboard_pending: AtomicU64::new(0),

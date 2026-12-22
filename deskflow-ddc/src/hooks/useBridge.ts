@@ -23,6 +23,7 @@ export function previewSnapshot(): Snapshot {
     listening: false,
     connected: false,
     engine: 'stopped',
+    edgeLocked: false,
     peer: null,
     activeDeviceId: null,
     displayDeviceId: null,

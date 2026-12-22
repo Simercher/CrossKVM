@@ -196,8 +196,16 @@ impl Runtime {
             c.cross_screen_video = peer.cross_screen_video.clone();
         }
         self.update_receiver_route(&self.snapshot().await)?;
-        let settings =
-            engine::prepare_with_edges(&c, &id, peer, &dir, &address.to_string(), open_edges)?;
+        let edge_locked = self.edge_lock_for_launch().await;
+        let settings = engine::prepare_with_edges(
+            &c,
+            &id,
+            peer,
+            &dir,
+            &address.to_string(),
+            open_edges,
+            edge_locked,
+        )?;
         let binary = self.binary(&c)?;
         let (tx, rx) = mpsc::channel(64);
         let (transitions, mut changes) = mpsc::channel(32);
@@ -358,6 +366,17 @@ impl Runtime {
                             }
                         });
                     }
+                    engine::Event::EdgeLockPressed(id) => {
+                        // The peer's ID is the release; it only re-arms the engine.
+                        if host && id == local_device_id {
+                            let runtime = this.clone();
+                            tokio::spawn(async move {
+                                runtime
+                                    .press_edge_lock(edge_lock::HotkeySource::Engine)
+                                    .await;
+                            });
+                        }
+                    }
                     engine::Event::Ipc(line) => {
                         if line == "observerDisconnected" {
                             this.log("error", "引擎状态通道已断开，已停止本次共享")
@@ -446,6 +465,7 @@ impl Runtime {
                             this.spawn_clipboard_local_entry(&context);
                         }
                         if host {
+                            this.observe_edge_lock(&line).await;
                             if let Some(change) = parse_engine_transition(&line, "jump") {
                                 if change.to == local_device_id {
                                     this.spawn_clipboard_local_entry(&context);

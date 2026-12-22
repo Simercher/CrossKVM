@@ -13,7 +13,7 @@ use std::{
     time::Duration,
 };
 use tauri::{
-    menu::{Menu, MenuItem, PredefinedMenuItem},
+    menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
     tray::TrayIconBuilder,
     Emitter, Manager,
 };
@@ -23,6 +23,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tauri_plugin_opener::OpenerExt;
 mod clipboard_notice;
 mod display_source;
+mod edge_lock;
 mod file_drop;
 mod file_send;
 mod files;
@@ -91,6 +92,9 @@ pub enum Action {
     },
     Switch {
         target: String,
+    },
+    SetEdgeLock {
+        locked: bool,
     },
     ConfirmDisplaySource {
         target: String,
@@ -175,6 +179,9 @@ async fn act(
     if matches!(action, Action::EmergencyStop {}) {
         return runtime.emergency_stop().await.map_err(|e| format!("{e:#}"));
     }
+    if let Action::SetEdgeLock { locked } = action {
+        return edge_lock::set(&runtime, locked).await;
+    }
     if matches!(action, Action::Stop {}) {
         runtime.interrupt_switch_wait();
     }
@@ -256,6 +263,7 @@ async fn dispatch(app: &tauri::AppHandle, runtime: &Arc<Runtime>, action: Action
         Action::CheckWindowsService {} => runtime.refresh_windows_service().await,
         Action::Scan {} => runtime.scan().await,
         Action::ScanDisplays { method } => runtime.scan_displays(method).await,
+        Action::SetEdgeLock { locked } => runtime.set_edge_lock(locked).await,
         Action::EmergencyStop {} => anyhow::bail!("紧急恢复必须走独立操作通道"),
         Action::Stop {} => runtime.stop().await,
         Action::Discover {} => runtime.discover().await,
@@ -404,7 +412,12 @@ fn sync_tray_tooltip(app: &tauri::AppHandle, snapshot: &Snapshot) {
             .or_else(|| file_send::tooltip_suffix(app).map(str::to_owned))
             .map(|s| format!(" · {s}"))
             .unwrap_or_default();
-        let _ = tray.set_tooltip(Some(format!("Deskflow DDC · {status}{suffix}")));
+        let lock = if snapshot.edges_locked() {
+            format!(" · {}", edge_lock::state_label(true))
+        } else {
+            String::new()
+        };
+        let _ = tray.set_tooltip(Some(format!("Deskflow DDC · {status}{lock}{suffix}")));
     }
 }
 #[derive(Clone)]
@@ -418,6 +431,7 @@ struct TrayControls {
     stop: MenuItem<tauri::Wry>,
     restore_local_output: MenuItem<tauri::Wry>,
     lock: MenuItem<tauri::Wry>,
+    edge_lock: CheckMenuItem<tauri::Wry>,
     quit: MenuItem<tauri::Wry>,
     busy: Arc<AtomicBool>,
 }
@@ -441,6 +455,9 @@ impl TrayControls {
         let _ = self
             .lock
             .set_text(pick("锁定 Windows 接收端", "Lock Windows Receiver"));
+        let _ = self.edge_lock.set_text(edge_lock::label());
+        let _ = self.edge_lock.set_checked(state.edges_locked());
+        let _ = self.edge_lock.set_enabled(state.controls_edge_lock());
         let _ = self.quit.set_text(pick("退出", "Quit"));
         let _ = self
             .confirm_source
@@ -531,6 +548,7 @@ fn handle_menu(app: &tauri::AppHandle, id: &str) {
                 }
             });
         }
+        "edge-lock" => edge_lock::toggle_from_tray(app),
         "quit" => quit(app),
         _ => {
             let Some(action) = tray_action(id) else {
@@ -836,6 +854,7 @@ pub fn run() {
                 stop: MenuItem::with_id(app, "stop", "停止共享", false, None::<&str>)?,
                 restore_local_output: MenuItem::with_id(app, "restore-local-output", "恢复本机显示输出", false, None::<&str>)?,
                 lock: MenuItem::with_id(app, "lock-peer", "锁定 Windows 接收端", false, None::<&str>)?,
+                edge_lock: CheckMenuItem::with_id(app, "edge-lock", "边界锁定", false, false, None::<&str>)?,
                 quit: quit_item.clone(),
                 busy: Arc::new(AtomicBool::new(false)),
             };
@@ -848,6 +867,7 @@ pub fn run() {
                 &PredefinedMenuItem::separator(app)?,
                 &controls.local,
                 &controls.peer,
+                &controls.edge_lock,
                 &controls.lock,
                 &controls.stop,
                 &controls.restore_local_output,
@@ -967,6 +987,7 @@ pub fn run() {
             sync_lock_shortcut(app.handle().clone(), runtime.clone());
             display_source::start(app.handle().clone(), runtime.clone());
             clipboard_notice::start(app.handle().clone(), runtime.clone());
+            edge_lock::start(app.handle().clone(), runtime.clone());
             startup::initialize(app.handle().clone(), runtime, has_tray);
             Ok(())
         })
@@ -1076,6 +1097,12 @@ mod tests {
         assert!(matches!(
             tray_action("restore-local-output"),
             Some(Action::Stop {})
+        ));
+        // The edge lock is not a serialized action; handle_menu toggles it.
+        assert!(tray_action("edge-lock").is_none());
+        assert!(matches!(
+            serde_json::from_value(json!({"type":"setEdgeLock","locked":true})),
+            Ok(Action::SetEdgeLock { locked: true })
         ));
         assert!(tray_action("show").is_none());
         assert!(tray_action("unknown").is_none());
