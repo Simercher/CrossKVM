@@ -41,6 +41,7 @@ function snapshot(): Snapshot {
     displayDeviceId: 'win',
     displayStatus: 'commanded',
     switching: false,
+    edgeLocked: false,
     pairingCode: '',
     hasSavedPairing: false,
     dependencies: { deskflow: true, displayControl: true, accessibility: true },

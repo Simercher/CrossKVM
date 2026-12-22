@@ -38,6 +38,7 @@ function makeState(overrides: Partial<Snapshot> = {}): Snapshot {
     activeDeviceId: null,
     displayDeviceId: null,
     switching: false,
+    edgeLocked: false,
     pairingCode: '',
     hasSavedPairing: false,
     dependencies: { deskflow: true, displayControl: true, accessibility: true },

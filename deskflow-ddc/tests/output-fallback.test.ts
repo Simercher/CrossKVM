@@ -24,6 +24,7 @@ function makeState(): Snapshot {
     connected: false,
     engine: 'stopped',
     switching: false,
+    edgeLocked: false,
     pairingCode: '',
     hasSavedPairing: false,
     dependencies: { deskflow: true, displayControl: true, accessibility: true },
