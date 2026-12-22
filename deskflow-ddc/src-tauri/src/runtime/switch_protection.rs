@@ -3,16 +3,22 @@ use std::sync::Mutex as SyncMutex;
 use std::time::Instant;
 
 #[derive(Clone, Copy)]
-struct Timing {
-    minimum: Duration,
-    maximum: Duration,
-    poll: Duration,
+pub(super) struct Timing {
+    pub(super) minimum: Duration,
+    pub(super) maximum: Duration,
+    pub(super) poll: Duration,
+    /// One shared-display command, from sending it to giving up on it.
+    pub(super) attempt: Duration,
+    /// Pause between commanding one endpoint and the other.
+    pub(super) stagger: Duration,
+    /// How long an unanswered display command can still run on the peer.
+    pub(super) peer_write: Duration,
 }
 
 pub(super) struct Protection {
     state: Arc<SyncMutex<ProtectionState>>,
     released: Arc<tokio::sync::Notify>,
-    timing: Timing,
+    pub(super) timing: Timing,
 }
 
 #[derive(Default)]
@@ -23,6 +29,33 @@ struct ProtectionState {
     started: Option<Instant>,
     discarded_through: Option<Instant>,
     cancel: CancellationToken,
+    /// A display command was sent, but the picture was never confirmed.
+    display_unsettled: bool,
+    /// The session whose disconnect was already answered by a return.
+    returned_session: Option<u64>,
+    peer_writes: Vec<PeerWrite>,
+    peer_write_sequence: u64,
+}
+
+/// A display command the peer has not answered. It may still reach the monitor.
+struct PeerWrite {
+    sequence: u64,
+    target: String,
+    until: Instant,
+}
+
+pub(super) struct PeerWriteTicket(Arc<SyncMutex<ProtectionState>>, u64);
+
+impl PeerWriteTicket {
+    /// The peer runs display commands in order, so one answer also proves that
+    /// every earlier command has finished.
+    pub(super) fn answered(self) {
+        self.0
+            .lock()
+            .unwrap()
+            .peer_writes
+            .retain(|write| write.sequence > self.1);
+    }
 }
 
 /// A transaction owns admission through native execution AND settling. Dropping
@@ -38,6 +71,9 @@ impl Default for Protection {
                 minimum: Duration::from_secs(2),
                 maximum: Duration::from_secs(8),
                 poll: Duration::from_millis(400),
+                attempt: Duration::from_secs(4),
+                stagger: Duration::from_millis(250),
+                peer_write: Duration::from_secs(10),
             },
         }
     }
@@ -92,6 +128,65 @@ impl Protection {
                 && state.started.is_some_and(|start| received >= start))
     }
 
+    /// Admission for an engine edge. The engine reports an edge only after the
+    /// pointer has stayed there for `dwell`, so date it from when it began: a
+    /// push that started during a switch must not count once the switch ends.
+    pub(super) fn blocks_edge(&self, received: Instant, dwell: Duration) -> bool {
+        self.blocks(received.checked_sub(dwell).unwrap_or(received))
+    }
+
+    pub(super) fn target(&self) -> Option<String> {
+        self.state.lock().unwrap().target.clone()
+    }
+
+    pub(super) fn interruption(&self) -> CancellationToken {
+        self.state.lock().unwrap().cancel.clone()
+    }
+
+    pub(super) fn display_unsettled(&self) -> bool {
+        self.state.lock().unwrap().display_unsettled
+    }
+
+    pub(super) fn set_display_unsettled(&self, unsettled: bool) {
+        self.state.lock().unwrap().display_unsettled = unsettled;
+    }
+
+    pub(super) fn set_returned_session(&self, session: Option<u64>) {
+        self.state.lock().unwrap().returned_session = session;
+    }
+
+    pub(super) fn returned_session(&self) -> Option<u64> {
+        self.state.lock().unwrap().returned_session
+    }
+
+    pub(super) fn peer_write_started(&self, target: &str) -> PeerWriteTicket {
+        let mut state = self.state.lock().unwrap();
+        state.peer_write_sequence += 1;
+        let sequence = state.peer_write_sequence;
+        state.peer_writes.push(PeerWrite {
+            sequence,
+            target: target.to_owned(),
+            until: Instant::now() + self.timing.peer_write,
+        });
+        PeerWriteTicket(self.state.clone(), sequence)
+    }
+
+    /// Whether the peer may still select an input other than `target`.
+    pub(super) fn peer_may_still_leave(&self, target: &str) -> bool {
+        let now = Instant::now();
+        let mut state = self.state.lock().unwrap();
+        state.peer_writes.retain(|write| write.until > now);
+        state.peer_writes.iter().any(|write| write.target != target)
+    }
+
+    #[cfg(test)]
+    pub(super) fn with_timing(timing: Timing) -> Self {
+        Self {
+            timing,
+            ..Self::default()
+        }
+    }
+
     #[cfg(test)]
     pub(super) fn short_readback_wait() -> Self {
         Self {
@@ -99,6 +194,9 @@ impl Protection {
                 minimum: Duration::from_millis(2),
                 maximum: Duration::from_millis(150),
                 poll: Duration::from_millis(2),
+                attempt: Duration::from_millis(500),
+                stagger: Duration::from_millis(2),
+                peer_write: Duration::from_millis(500),
             },
             ..Self::default()
         }
@@ -111,6 +209,9 @@ impl Protection {
                 minimum: Duration::ZERO,
                 maximum: Duration::ZERO,
                 poll: Duration::ZERO,
+                attempt: Duration::from_secs(10),
+                stagger: Duration::ZERO,
+                peer_write: Duration::from_secs(10),
             },
             ..Self::default()
         }
@@ -375,6 +476,7 @@ mod tests {
             i.state.config.local_input = Some(3);
             i.state.config.peer_input = Some(1);
             i.state.config.retained_display_id.clear();
+            i.state.config.switch_delay_ms = 0;
             i.state.active_device_id = Some(local.clone());
             i.state.display_device_id = Some(local.clone());
             i.state.last_display_device_id = Some(local.clone());
@@ -420,7 +522,12 @@ esac
         ] {
             let file = native.join(name);
             std::fs::write(&file, script).unwrap();
-            std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o700)).unwrap();
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o700)).unwrap();
+            if name != "mac-hotkey" {
+                // macOS checks a new executable once, which can take longer
+                // than one shortened attempt.
+                std::process::Command::new(&file).status().unwrap();
+            }
         }
         let (remote, mut requests) =
             super::super::pointer_bridge::tests::attach_with_requests(&runtime).await;
@@ -474,6 +581,20 @@ esac
             minimum: Duration::from_millis(40),
             maximum: Duration::from_millis(500),
             poll: Duration::from_millis(10),
+            attempt: Duration::from_millis(500),
+            stagger: Duration::from_millis(2),
+            peer_write: Duration::from_secs(1),
+        }
+    }
+
+    fn unfinished_timing() -> Timing {
+        Timing {
+            minimum: Duration::from_secs(10),
+            maximum: Duration::from_secs(20),
+            poll: Duration::from_secs(1),
+            attempt: Duration::from_secs(20),
+            stagger: Duration::from_millis(2),
+            peer_write: Duration::from_secs(20),
         }
     }
 
@@ -506,6 +627,13 @@ esac
         let target = local.clone();
         let command = tokio::spawn(async move { rt.command_switch(&context, target).await });
         waiting(&runtime).await;
+        tokio::time::timeout(Duration::from_secs(2), async {
+            while count.load(Ordering::Acquire) == 0 {
+                tokio::time::sleep(Duration::from_millis(2)).await;
+            }
+        })
+        .await
+        .unwrap();
         let before = count.load(Ordering::Acquire);
         for _ in 0..4 {
             assert!(runtime.switch_to(false).await.is_err());
@@ -628,7 +756,7 @@ esac
     #[cfg(target_os = "macos")]
     #[tokio::test]
     async fn independent_screen_movement_during_protection_does_not_issue_ddc() {
-        for video in ["follow", "manual", "keep"] {
+        for video in ["manual", "keep"] {
             let (_directory, runtime, remote, service, count) = setup(timing()).await;
             let link = runtime.link.lock().await.clone().unwrap();
             let local = runtime.snapshot().await.device_id;
@@ -665,18 +793,18 @@ esac
 
     #[cfg(target_os = "macos")]
     #[tokio::test]
-    async fn unreadable_ddc_times_out_without_rolling_back_or_permanently_locking() {
+    async fn unreadable_ddc_times_out_without_permanently_locking() {
         let (_directory, runtime, remote, service, _) = setup(timing()).await;
         std::fs::write(runtime.platform.resources.join("native/bin/unreadable"), "").unwrap();
         let link = runtime.link.lock().await.clone().unwrap();
         let local = runtime.snapshot().await.device_id;
         let began = Instant::now();
-        runtime.command_switch(&link, local.clone()).await.unwrap();
-        assert!(began.elapsed() >= timing().maximum);
+        assert!(runtime.command_switch(&link, local.clone()).await.is_err());
+        assert!(began.elapsed() >= timing().attempt * 2);
         assert!(!runtime.switch_protection.busy());
         let state = runtime.snapshot().await;
         assert_eq!(state.active_device_id, Some(local));
-        assert_eq!(state.display_status, "commanded");
+        assert_eq!(state.display_status, "uncertain");
         assert!(state
             .logs
             .iter()
@@ -688,7 +816,7 @@ esac
 
     #[cfg(target_os = "macos")]
     #[tokio::test]
-    async fn bounce_back_readback_reconciles_display_source_and_logs_precise_error() {
+    async fn bounce_back_readback_logs_precise_error_and_never_claims_the_target() {
         let (_directory, runtime, remote, service, _) = setup(timing()).await;
         let native = runtime.platform.resources.join("native/bin");
         std::fs::write(native.join("current"), "1").unwrap();
@@ -700,17 +828,12 @@ esac
             i.state.display_device_id = Some("receiver".into());
             i.state.last_display_device_id = Some("receiver".into());
         }
-        runtime.command_switch(&link, local).await.unwrap();
+        assert!(runtime.command_switch(&link, local).await.is_err());
         assert!(!runtime.switch_protection.busy());
         let state = runtime.snapshot().await;
-        assert_eq!(state.display_device_id.as_deref(), Some("receiver"));
+        assert!(state.display_device_id.is_none());
         assert_eq!(state.last_display_device_id.as_deref(), Some("receiver"));
-        assert_eq!(
-            state.display_source,
-            Some(DisplaySource::Ddc {
-                device: "receiver".into()
-            })
-        );
+        assert_eq!(state.display_status, "uncertain");
         assert!(state.logs.iter().any(|log| {
             log.level == "error" && log.message.contains("仍停留在原画面")
         }));
@@ -722,12 +845,7 @@ esac
     #[tokio::test]
     async fn stop_and_emergency_cancel_settling_before_the_deadline() {
         for (emergency, edge) in [(false, false), (true, false), (false, true), (true, true)] {
-            let (_directory, runtime, remote, service, _) = setup(Timing {
-                minimum: Duration::from_secs(10),
-                maximum: Duration::from_secs(20),
-                poll: Duration::from_secs(1),
-            })
-            .await;
+            let (_directory, runtime, remote, service, _) = setup(unfinished_timing()).await;
             let rt = runtime.clone();
             let command = tokio::spawn(async move {
                 let link = rt.link.lock().await.clone().unwrap();
@@ -793,11 +911,7 @@ esac
         let (_directory, mut runtime) =
             super::super::display_only::tests::standalone_fixture().await;
         Arc::get_mut(&mut runtime).unwrap().switch_protection = Protection {
-            timing: Timing {
-                minimum: Duration::from_secs(10),
-                maximum: Duration::from_secs(20),
-                poll: Duration::from_secs(1),
-            },
+            timing: unfinished_timing(),
             ..Protection::default()
         };
         runtime.start(None).await.unwrap();

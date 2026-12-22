@@ -4,6 +4,7 @@ mod control;
 mod ddc_setup;
 mod display_only;
 mod display_recovery;
+mod display_return;
 mod display_source;
 use display_source::DisplaySource;
 pub(crate) use display_source::SourcePrompt;
@@ -1102,6 +1103,7 @@ impl Runtime {
             // known source so the next switch uses the currently visible side.
             // An interrupted switch stays uncertain until explicit recovery.
             i.state.control_disconnected();
+            self.switch_protection.set_display_unsettled(false);
             if let Err(error) = self.update_receiver_route(&i.state) {
                 let _ = i.diagnostics.record(
                     "input.receiverRouteFailed",

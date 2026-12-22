@@ -364,15 +364,12 @@ pub fn prepare_with_edges(
     text += &computer_settings(c, local, peer, crate::model::platform());
     if c.role == "host" {
         // Deskflow reads the edge wait from its settings, not from server.conf,
-        // and applies it to every edge. With a standalone screen outside follow
-        // mode the application's pointer poll pushes the cursor into the edge
-        // itself and expects an immediate crossing, so the wait stays off there.
-        let polled = c.cross_screen_video != "follow" && !c.retained_display_id.is_empty();
+        // and applies it to every edge.
         text = text.replacen(
             "[server]\n",
             &format!(
                 "[server]\nenableSwitchDelay={}\nswitchDelay={}\n",
-                c.switch_delay_ms > 0 && !polled,
+                !edge_dwell(c).is_zero(),
                 c.switch_delay_ms
             ),
             1,
@@ -381,6 +378,14 @@ pub fn prepare_with_edges(
     let settings = root.join("Deskflow.conf");
     atomic_write(&settings, text.as_bytes())?;
     Ok(settings)
+}
+/// How long the pointer stays at an edge before the engine reports a crossing.
+/// With a standalone screen outside follow mode the application's pointer poll
+/// pushes the cursor into the edge itself and expects an immediate crossing, so
+/// the wait stays off there.
+pub(crate) fn edge_dwell(c: &Config) -> std::time::Duration {
+    let polled = c.cross_screen_video != "follow" && !c.retained_display_id.is_empty();
+    std::time::Duration::from_millis(if polled { 0 } else { c.switch_delay_ms.into() })
 }
 pub fn namespace(dir: &Path) -> PathBuf {
     std::env::temp_dir().join(format!(

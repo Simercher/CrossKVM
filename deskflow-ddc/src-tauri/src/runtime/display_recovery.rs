@@ -1,15 +1,6 @@
 use super::*;
 use std::time::Instant;
 
-#[derive(Debug)]
-pub(super) struct ReadbackUnavailable(anyhow::Error);
-impl std::fmt::Display for ReadbackUnavailable {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "输入源指令已发送，但暂时无法确认是否生效；已保留键鼠转移结果，请确认实际画面后重试：{}", self.0)
-    }
-}
-impl std::error::Error for ReadbackUnavailable {}
-
 // Sleep can make a monitor auto-select another input without any DDC command.
 // Keep the source invalidated until a fresh read, regardless of wake duration.
 #[derive(Default)]
@@ -209,60 +200,6 @@ impl Runtime {
         self.detect_resumed_source(link, token).await?;
         Ok(())
     }
-
-    pub(super) async fn confirm_resumed_switch(
-        &self,
-        link: &Link,
-        token: Instant,
-        target: &str,
-    ) -> Result<()> {
-        // A source change can temporarily make both DDC replies unavailable.
-        // Re-read the same target without reissuing/toggling the command. Bound
-        // the entire confirmation, including slow native/RPC reads.
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
-        let mut observation = Err(anyhow::anyhow!("输入源读取超时"));
-        for delay in [500, 750, 1000] {
-            tokio::select! {
-                _ = link.session.closed.cancelled() => bail!("共享会话已结束"),
-                _ = tokio::time::sleep_until(deadline) => break,
-                _ = tokio::time::sleep(Duration::from_millis(delay)) => {}
-            }
-            observation =
-                tokio::time::timeout_at(deadline, self.detect_resumed_source(link, token))
-                    .await
-                    .unwrap_or_else(|_| Err(anyhow::anyhow!("输入源读取超时")));
-            if observation.as_ref().is_ok_and(|source| source == target) {
-                self.display_recovery.lock().await.complete(token);
-                return Ok(());
-            }
-            ensure!(self.current(link), "共享会话已结束");
-            if tokio::time::Instant::now() >= deadline {
-                break;
-            }
-        }
-        let source = match observation {
-            Ok(source) => source,
-            Err(error) => {
-                if self.current(link) {
-                    let mut i = self.inner.lock().await;
-                    i.state.display_device_id = None;
-                    i.state.display_status = "uncertain".into();
-                    i.state.display_source = None;
-                }
-                return Err(ReadbackUnavailable(error).into());
-            }
-        };
-        if source != target {
-            if self.snapshot().await.peer_ddc_owner().is_some() {
-                bail!(
-                    "输入源尚未切到目标电脑：当前显示器可能不支持从非活动口接收 DDC，可尝试关闭显示器 OSD 的 DP Deep Sleep，或将无 DDC 一端改为「Signal Switch 信号切屏」启用混合模式"
-                );
-            }
-            bail!("输入源尚未切到目标电脑，视频连接可能仍在恢复，请稍后重试");
-        }
-        self.display_recovery.lock().await.complete(token);
-        Ok(())
-    }
 }
 
 #[cfg(test)]
@@ -324,11 +261,13 @@ mod tests {
     async fn accepted_switch_retries_transient_readback_without_undoing_input_or_reissuing_writes()
     {
         use std::os::unix::fs::PermissionsExt;
-        // The final case stays unreadable: preserve the confirmed input move,
-        // report unconfirmed video, and require a fresh source next time.
-        for unavailable in [1, 2, 3] {
+        // A display that stays unreadable is covered by the display_return tests.
+        for unavailable in [1, 2] {
             let directory = tempfile::tempdir().unwrap();
-            let runtime = super::super::pointer_bridge::tests::fixture(directory.path(), "host");
+            let mut runtime =
+                super::super::pointer_bridge::tests::fixture(directory.path(), "host");
+            Arc::get_mut(&mut runtime).unwrap().switch_protection =
+                super::super::switch_protection::Protection::short_readback_wait();
             let local = runtime.snapshot().await.device_id;
             {
                 let mut i = runtime.inner.lock().await;
@@ -419,18 +358,12 @@ mod tests {
             });
             let result = runtime.command_switch_target(&link, None).await;
             observation.await.unwrap();
-            if unavailable < 3 {
-                result.unwrap();
-                assert!(runtime.display_recovery.lock().await.pending().is_none());
-                assert_eq!(
-                    runtime.snapshot().await.display_device_id.as_deref(),
-                    Some("receiver")
-                );
-            } else {
-                assert!(result.unwrap_err().is::<ReadbackUnavailable>());
-                assert!(runtime.display_recovery.lock().await.pending().is_some());
-                assert_eq!(runtime.snapshot().await.display_status, "uncertain");
-            }
+            result.unwrap();
+            assert!(runtime.display_recovery.lock().await.pending().is_none());
+            assert_eq!(
+                runtime.snapshot().await.display_device_id.as_deref(),
+                Some("receiver")
+            );
             assert_eq!(
                 runtime.snapshot().await.active_device_id.as_deref(),
                 Some("receiver")
@@ -454,7 +387,8 @@ mod tests {
             );
             assert_eq!(
                 reads.load(Ordering::Acquire),
-                if unavailable < 3 { unavailable + 2 } else { 4 }
+                unavailable + 3,
+                "One read before the switch and two matching reads after it"
             );
             assert!(!runtime.command_pending.load(Ordering::Acquire));
             remote.close();
@@ -479,7 +413,10 @@ mod tests {
             (false, true, false, false),
         ] {
             let directory = tempfile::tempdir().unwrap();
-            let runtime = super::super::pointer_bridge::tests::fixture(directory.path(), "host");
+            let mut runtime =
+                super::super::pointer_bridge::tests::fixture(directory.path(), "host");
+            Arc::get_mut(&mut runtime).unwrap().switch_protection =
+                super::super::switch_protection::Protection::short_readback_wait();
             let local = runtime.snapshot().await.device_id;
             let target = if actual_local {
                 "receiver".into()
@@ -558,9 +495,9 @@ mod tests {
                             }
                         }
                         "set-input" => {
-                            assert_eq!(payload, json!(expected));
                             remote_writes.fetch_add(1, Ordering::AcqRel);
                             if apply {
+                                assert_eq!(payload, json!(expected));
                                 std::fs::write(
                                     &source_file,
                                     if expected == local_id { "3" } else { "1" },
@@ -577,6 +514,13 @@ mod tests {
             });
             let link = runtime.link.lock().await.clone().unwrap();
             let result = runtime.command_switch_target(&link, None).await;
+            // The peer's command runs beside the confirmation.
+            let _ = tokio::time::timeout(Duration::from_secs(1), async {
+                while readable && writes.load(Ordering::Acquire) == 0 {
+                    tokio::time::sleep(Duration::from_millis(2)).await;
+                }
+            })
+            .await;
             done.send(()).unwrap();
             receiver.await.unwrap().close();
             let state = runtime.snapshot().await;
@@ -584,13 +528,18 @@ mod tests {
             // read, actual writes and readback decide the result in both directions.
             assert!(!helper.with_extension("listed").exists());
             if readable {
+                let called = std::fs::read_to_string(helper.with_extension("called")).unwrap();
+                let called: Vec<_> = called.lines().collect();
+                match (actual_local, apply) {
+                    (true, true) => assert_eq!(called, ["1"]),
+                    (false, true) => assert_eq!(called, ["3"]),
+                    // Retried once; only a switch to the peer needs a return.
+                    (true, false) => assert_eq!(called, ["1", "1", "3"]),
+                    (false, false) => assert_eq!(called, ["3", "3"]),
+                }
+            }
+            if apply && readable {
                 assert_eq!(writes.load(Ordering::Acquire), 1);
-                assert_eq!(
-                    std::fs::read_to_string(helper.with_extension("called"))
-                        .unwrap()
-                        .trim(),
-                    if actual_local { "1" } else { "3" }
-                );
             }
             if apply && readable {
                 result.unwrap();
@@ -598,19 +547,16 @@ mod tests {
                 assert!(runtime.display_recovery.lock().await.pending().is_none());
             } else {
                 let error = result.unwrap_err().to_string();
-                assert!(runtime.display_recovery.lock().await.pending().is_some());
+                let returned = readable && actual_local;
+                assert_eq!(
+                    runtime.display_recovery.lock().await.pending().is_some(),
+                    !returned
+                );
                 if !readable {
                     assert!(error.contains("无法读取当前输入源"), "{error}");
                 } else {
-                    assert!(error.contains("尚未切到目标电脑"), "{error}");
-                    assert_eq!(
-                        state.display_device_id,
-                        Some(if actual_local {
-                            local
-                        } else {
-                            "receiver".into()
-                        })
-                    );
+                    assert!(error.contains("键鼠提供端"), "{error}");
+                    assert_eq!(state.display_device_id, returned.then_some(local));
                 }
                 if !readable {
                     assert_eq!(writes.load(Ordering::Acquire), 0);

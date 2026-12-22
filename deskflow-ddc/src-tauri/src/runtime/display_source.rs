@@ -1082,13 +1082,13 @@ exit 9
             assert_eq!(source, local);
 
             // Switch A -> B (Host -> Client)
-            f.runtime.write_display_with_retry(&link, &f.peer).await.unwrap();
+            assert!(f.runtime.write_display(&link, &f.peer).await);
             assert_eq!(
                 f.runtime.snapshot().await.display_device_id.as_deref(),
                 Some(f.peer.as_str())
             );
             // Switch B -> A (Client -> Host) - still routed to Host (ddc_owner), NOT Client!
-            f.runtime.write_display_with_retry(&link, &local).await.unwrap();
+            assert!(f.runtime.write_display(&link, &local).await);
             assert_eq!(
                 f.runtime.snapshot().await.display_device_id.as_deref(),
                 Some(local.as_str())
@@ -1170,8 +1170,8 @@ exit 9
             assert_eq!(get_count.load(Ordering::Acquire), 1);
 
             // Switch A -> B and B -> A: both delegated via set-input RPC to DDC Client
-            f.runtime.write_display_with_retry(&link, &f.peer).await.unwrap();
-            f.runtime.write_display_with_retry(&link, &local).await.unwrap();
+            assert!(f.runtime.write_display(&link, &f.peer).await);
+            assert!(f.runtime.write_display(&link, &local).await);
             assert_eq!(
                 *set_targets.lock().unwrap(),
                 vec![f.peer.clone(), local.clone()]

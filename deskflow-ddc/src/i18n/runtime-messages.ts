@@ -69,6 +69,16 @@ const exactRuntimeMessages: Record<string, string> = {
     'Input switch command sent, but settling timed out; actual display input is not confirmed yet, please retry shortly',
   '输入源指令已发送，但显示器仍停留在原画面（可能触发了显示器自动选源回弹或目标口暂无信号），已校正当前画面来源':
     'Input switch command sent, but the monitor remained on the previous input (possibly bounced back by monitor Auto-Source or no active signal on the target port); current display source has been reconciled',
+  '未能确认外接屏已切换，键鼠和画面已回到键鼠提供端':
+    'Could not confirm that the external display switched; keyboard, mouse and picture are back on the host computer',
+  '无法确认画面是否已回到键鼠提供端；如果看不到画面，请使用显示器自身的按键选择键鼠提供端的输入源':
+    'Could not confirm that the picture is back on the host computer. If you cannot see it, use the buttons on the monitor to select the host computer’s input',
+  '未能确认键鼠已回到键鼠提供端；若仍无法控制，请停止共享后重新连接':
+    'Could not confirm that keyboard and mouse are back on the host computer. If you still have no control, stop sharing and reconnect',
+  '连接已断开，键鼠和画面已回到键鼠提供端':
+    'Connection lost; keyboard, mouse and picture are back on the host computer',
+  '连接已断开，无法确认画面是否已回到键鼠提供端；如果看不到画面，请使用显示器自身的按键选择键鼠提供端的输入源':
+    'Connection lost, and the picture could not be confirmed on the host computer. If you cannot see it, use the buttons on the monitor to select the host computer’s input',
   '控制台会话切换后无法重启服务引擎':
     'Failed to restart service engine after Windows console session switch',
   '后台服务只接受用户会话':

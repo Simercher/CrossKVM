@@ -25,6 +25,11 @@ impl Runtime {
         *self.display_only_history.lock().await = display_only::ToggleHistory::default();
         {
             let mut i = self.inner.lock().await;
+            // The reset below forgets where the picture was. Leave the ended
+            // session's cleanup a note that it has to come back.
+            if self.display_return_due(&i.state) {
+                self.switch_protection.set_display_unsettled(true);
+            }
             // A monitor may auto-select a different input while the host sleeps.
             // Signal mode requires user confirmation; DDC uses fresh readback.
             i.state.reset_display();

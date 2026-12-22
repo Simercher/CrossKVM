@@ -13,6 +13,14 @@ export function errorGuidance(failure: ActionFailure) {
       destination: 'sharing',
       label: t('检查共享权限'),
     }
+  // The display did not follow a switch, or its return could not be confirmed.
+  if (/画面(是否)?已回到键鼠提供端/.test(message))
+    return {
+      summary,
+      advice: t('检查输入源映射、显示器菜单和视频连接。读取失败不能直接判定显示器不支持切换。'),
+      destination: 'display',
+      label: t('检查显示器配置'),
+    }
   if (/恢复.*输出|停用原输出|保留输出|guardian|原生调用/i.test(message))
     return {
       summary,

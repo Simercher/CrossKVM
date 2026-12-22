@@ -17,7 +17,7 @@ impl Runtime {
             });
         }
     }
-    pub(super) async fn engine_connection_changed(&self, link: &Link, line: &str) {
+    pub(super) async fn engine_connection_changed(self: &Arc<Self>, link: &Arc<Link>, line: &str) {
         if !self.current(link) {
             return;
         }
@@ -37,16 +37,21 @@ impl Runtime {
         s.engine = if connected { "ready" } else { "starting" }.into();
         if host && (!connected || !was_ready) {
             // Deskflow force-leaves a disconnected secondary. Reconnecting a
-            // socket does not re-enter that secondary. Video is independent.
+            // socket does not re-enter that secondary.
             s.active_device_id = Some(s.device_id.clone());
         } else if !host && !connected {
             s.active_device_id = None;
         }
-        if !connected && !self.command_pending.load(Ordering::Acquire) {
+        // A running display transaction sees the new generation and returns.
+        let settled = !self.switch_protection.busy();
+        if !connected && settled && !self.command_pending.load(Ordering::Acquire) {
             s.switching = false;
         }
         let state = s.clone();
         drop(i);
+        if host && was_ready && !connected && settled && self.display_return_due(&state) {
+            self.return_after_input_loss(link);
+        }
         if !connected {
             self.fail_input_waiters(link, &state);
         }
@@ -57,7 +62,11 @@ impl Runtime {
         self.publish();
     }
 
-    pub(super) async fn engine_forced_return(&self, link: &Link, change: Transition) {
+    pub(super) async fn engine_forced_return(
+        self: &Arc<Self>,
+        link: &Arc<Link>,
+        change: Transition,
+    ) {
         let mut i = self.inner.lock().await;
         if !self.current(link)
             || i.state.config.role != "host"
@@ -70,11 +79,15 @@ impl Runtime {
         // acknowledgement of an outstanding video/input command.
         link.input_generation.fetch_add(1, Ordering::AcqRel);
         i.state.active_device_id = Some(change.to.clone());
-        if !self.command_pending.load(Ordering::Acquire) {
+        let settled = !self.switch_protection.busy();
+        if settled && !self.command_pending.load(Ordering::Acquire) {
             i.state.switching = false;
         }
         let state = i.state.clone();
         drop(i);
+        if settled && self.display_return_due(&state) {
+            self.return_after_input_loss(link);
+        }
         self.fail_input_waiters(link, &state);
         self.trace(
             "input.forcedReturn",
@@ -217,6 +230,13 @@ mod tests {
                     let dir = tempfile::tempdir().unwrap();
                     let (rt, remote) = setup(dir.path(), role, method, video).await;
                     let link = rt.link.lock().await.clone().unwrap();
+                    if role == "host" && method == DisplayMethod::Ddc {
+                        // A picture on the peer is returned instead, which the
+                        // display_return tests cover.
+                        let mut i = rt.inner.lock().await;
+                        i.state.display_device_id = Some(i.state.device_id.clone());
+                        i.state.last_display_device_id = Some(i.state.device_id.clone());
+                    }
                     let before = rt.snapshot().await;
                     let mut completion = rt.completed.subscribe();
                     rt.engine_connection_changed(&link, "retryIn=1").await;
@@ -292,6 +312,9 @@ mod tests {
                 let dir = tempfile::tempdir().unwrap();
                 let (rt, remote) = setup(dir.path(), "host", method, video).await;
                 let link = rt.link.lock().await.clone().unwrap();
+                // The peer's picture was not selected by this application, so
+                // losing the input does not return it.
+                rt.inner.lock().await.state.last_display_device_id = None;
                 let before = rt.snapshot().await;
                 let helper = rt.platform.resources.join("native/bin/mac-hotkey");
                 std::fs::create_dir_all(helper.parent().unwrap()).unwrap();

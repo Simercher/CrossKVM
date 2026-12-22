@@ -20,97 +20,31 @@ impl Runtime {
             }
         }))
     }
-    pub(super) async fn write_display_with_retry(&self, link: &Link, target: &str) -> Result<()> {
-        let initial = self.snapshot().await;
-        // A read reply may be stale, cached or connection-specific. It is not
-        // evidence of the physical picture and must not rewrite routing/target.
-        ensure!(
-            initial.display_status != "uncertain",
-            "画面状态不确定，请手动恢复提供端画面并重新开始共享"
-        );
-        let source = initial
-            .display_device_id
-            .as_ref()
-            .context("尚未确定外接屏的画面来源")?;
-        if let Some(ddc_owner) = initial.peer_ddc_owner() {
-            let switching_from_inactive = source != &ddc_owner;
-            let result = self
-                .attempt_display_input(link, &ddc_owner, target)
-                .await
-                .with_context(|| {
-                    if switching_from_inactive {
-                        "通过 DDC 端从非活动输入口代理切屏失败：当前显示器可能不支持从非活动口接收 DDC，可尝试关闭显示器 OSD 的 DP Deep Sleep，或将无 DDC 一端改为「Signal Switch 信号切屏」启用混合模式"
-                    } else {
-                        "通过 DDC 端代理切屏失败：请检查 DDC 端显示器连接与输入源配置；若显示器不支持从非活动口切回，可尝试关闭显示器 OSD 的 DP Deep Sleep，或改用「Signal Switch 信号切屏」"
-                    }
-                });
-            ensure!(self.current(link), "共享会话已结束");
-            return self
-                .finish_display_write(link, target, initial, result)
-                .await;
-        }
-        let alternate = if source == &initial.device_id {
-            initial.peer.as_ref().map(|peer| peer.id.clone())
+    pub(super) async fn write_local_input(&self, target: &str) -> Result<Value> {
+        let s = self.snapshot().await;
+        let value = if target == s.device_id {
+            s.config.local_input.context("未设置本机输入源")?
         } else {
-            Some(initial.device_id.clone())
+            s.config.peer_input.context("未设置对端输入源")?
         };
-        let first = self.attempt_display_input(link, source, target).await;
-        ensure!(self.current(link), "共享会话已结束");
-        let result = if let Some(alternate) = alternate {
-            self.trace(
-                if first.is_ok() {
-                    "display.unverifiedRetry"
-                } else {
-                    "display.failedRetry"
-                },
-                json!({"source":alternate,"target":target,
-                    "firstCommandAccepted":first.is_ok(),"pictureVerified":false,
-                    "firstError":first.as_ref().err().map(|e|e.to_string())}),
-            )
-            .await;
-            // A successful API call proves bus acceptance, not a visible picture.
-            // The inactive input may silently ignore it. Send the SAME target
-            // once through the other endpoint, even after an accepted command.
-            // Do not infer a second toggle from a VCP read or keyboard ownership.
-            if first.is_ok() {
-                tokio::time::sleep(Duration::from_millis(250)).await;
-            }
-            ensure!(self.current(link), "共享会话已结束");
-            let second = self.attempt_display_input(link, &alternate, target).await;
-            match (first, second) {
-                (Ok(()), _) | (_, Ok(())) => Ok(()),
-                (Err(first), Err(second)) => Err(second)
-                    .with_context(|| format!("首次输入源写入失败：{first}；另一端重试也失败")),
-            }
-        } else {
-            first
-        };
-        // Commit only once: a failed supplementary write must not erase an
-        // accepted first command or cause the keyboard to be restored incorrectly.
-        self.finish_display_write(link, target, initial, result)
-            .await
+        self.trace(
+            "display.localWriteRequested",
+            json!({"target":target,"monitor":s.config.display_id,"value":value,"inputProtocol":s.config.input_protocol()}),
+        )
+        .await;
+        self.platform
+            .input_with_protocol(&s.config.display_id, value, s.config.input_protocol())
+            .await?;
+        Ok(
+            json!({"monitor":s.config.display_id,"value":value,"inputProtocol":s.config.input_protocol(),
+            "commandAccepted":true,"pictureVerified":false}),
+        )
     }
     async fn send_display_input(&self, link: &Link, source: &str, target: &str) -> Result<Value> {
         let s = self.snapshot().await;
         ensure!(self.current(link), "共享会话已结束");
         if source == s.device_id {
-            let value = if target == s.device_id {
-                s.config.local_input.context("未设置本机输入源")?
-            } else {
-                s.config.peer_input.context("未设置对端输入源")?
-            };
-            self.trace(
-                "display.localWriteRequested",
-                json!({"target":target,"monitor":s.config.display_id,"value":value,"inputProtocol":s.config.input_protocol()}),
-            )
-            .await;
-            self.platform
-                .input_with_protocol(&s.config.display_id, value, s.config.input_protocol())
-                .await?;
-            Ok(
-                json!({"monitor":s.config.display_id,"value":value,"inputProtocol":s.config.input_protocol(),
-                "commandAccepted":true,"pictureVerified":false}),
-            )
+            self.write_local_input(target).await
         } else {
             // Older peers return true; newer peers also include their configured
             // monitor/input value for diagnosis. Neither is picture verification.
@@ -162,7 +96,6 @@ impl Runtime {
         self.publish();
     }
     pub(super) async fn attempt_display_input(&self, link: &Link, source: &str, target: &str) -> Result<()> {
-        let s = self.snapshot().await;
         self.trace(
             "display.writeRequested",
             json!({"source":source,"target":target}),
@@ -170,12 +103,22 @@ impl Runtime {
         .await;
         let result = self.send_display_input(link, source, target).await;
         ensure!(self.current(link), "共享会话已结束");
+        self.trace_display_write(source, target, &result).await;
+        result.map(|_| ())
+    }
+    pub(super) async fn trace_display_write(
+        &self,
+        source: &str,
+        target: &str,
+        result: &Result<Value>,
+    ) {
+        let local = self.snapshot().await.device_id == source;
         self.trace(
             "display.writeCompleted",
             json!({
                 "source": source,
                 "target": target,
-                "transport": if source == s.device_id { "local" } else { "remote" },
+                "transport": if local { "local" } else { "remote" },
                 "commandAccepted": result.is_ok(),
                 "pictureVerified": false,
                 "details": result.as_ref().ok(),
@@ -183,33 +126,6 @@ impl Runtime {
             }),
         )
         .await;
-        result.map(|_| ())
-    }
-    async fn finish_display_write(
-        &self,
-        link: &Link,
-        target: &str,
-        before: Snapshot,
-        result: Result<()>,
-    ) -> Result<()> {
-        let mut i = self.inner.lock().await;
-        ensure!(self.current(link), "共享会话已结束");
-        i.state.display_source = None;
-        match result {
-            Ok(()) => {
-                i.state.display_device_id = Some(target.into());
-                i.state.last_display_device_id = Some(target.into());
-                i.state.display_status = "commanded".into();
-                Ok(())
-            }
-            Err(e) => {
-                i.state.last_display_device_id =
-                    before.display_device_id.or(before.last_display_device_id);
-                i.state.display_device_id = None;
-                i.state.display_status = "uncertain".into();
-                Err(e)
-            }
-        }
     }
     #[cfg(test)]
     pub(super) async fn observe_transition(self: &Arc<Self>, link: &Arc<Link>, change: Transition) {
@@ -285,37 +201,57 @@ impl Runtime {
         self.publish_control(link, None).await;
         let mut protection = None;
         let mut suppressed = false;
+        let retained = if change.to == s.device_id {
+            pointer::selected(&s.cursor_displays, &s.config.retained_display_id).is_some()
+        } else {
+            peer.retained_display
+        };
+        let manual = s
+            .session_layout
+            .as_ref()
+            .is_some_and(|l| l.video == "manual");
+        // Only outside follow mode can input move without the shared picture.
+        let lands = retained && (manual || keep_mode(&s));
+        let explicit = self.command_pending.load(Ordering::Acquire)
+            && self
+                .switch_protection
+                .expected_transfer(&change.to, received);
+        // A crossing the application asked for did not wait at the edge.
+        let dwell = if self.keyboard_pending.load(Ordering::Acquire) == 0 {
+            engine::edge_dwell(&s.config)
+        } else {
+            Duration::ZERO
+        };
+        let protected = self.switch_protection.blocks_edge(received, dwell);
+        let s = if s.display_status == "uncertain" && !protected && !explicit && !lands {
+            self.refresh_unknown_source(link).await;
+            self.snapshot().await
+        } else {
+            s
+        };
         let result: Result<crate::switching::Effect> = async {
-            let retained = if change.to == s.device_id {
-                pointer::selected(&s.cursor_displays, &s.config.retained_display_id).is_some()
-            } else {
-                peer.retained_display
-            };
-            let explicit = self.command_pending.load(Ordering::Acquire)
-                && self
-                    .switch_protection
-                    .expected_transfer(&change.to, received);
-            let protected = self.switch_protection.blocks(received);
+            let destination = self
+                .switch_protection
+                .target()
+                .or_else(|| s.display_device_id.clone());
             if protected
                 && !explicit
-                && !retained
-                && (s.display_status == "uncertain"
-                    || s.display_device_id.as_ref() != Some(&change.to))
+                && !lands
+                && (!(manual || keep_mode(&s))
+                    || s.display_status == "uncertain"
+                    || destination.as_ref() != Some(&change.to))
             {
                 suppressed = true;
                 bail!("正在等待显示器稳定，已忽略本次边缘切源");
             }
-            let effect = if protected && !explicit && retained {
+            let effect = if protected && !explicit && lands {
                 // Returning to an independent visible screen never changes the
-                // monitor input, even when follow mode normally would do so.
+                // monitor input.
                 crate::switching::Effect::Land
             } else {
                 crate::switching::decide(crate::switching::Policy {
                     explicit,
-                    manual: s
-                        .session_layout
-                        .as_ref()
-                        .is_some_and(|l| l.video == "manual"),
+                    manual,
                     keep: keep_mode(&s),
                     target_retained: retained,
                     video_source: s.display_device_id.as_deref(),
@@ -327,10 +263,9 @@ impl Runtime {
                 crate::switching::Effect::None => {}
                 crate::switching::Effect::Write => {
                     ensure!(!protected, "正在等待显示器稳定，已忽略本次边缘切源");
+                    // Input is already across. The display follows below, on the
+                    // same path as an explicit switch.
                     protection = Some(self.switch_protection.enter(Some(&change.to))?);
-                    // Edge and explicit switching share the same endpoint retry
-                    // contract. Retry one fixed target, never a second toggle.
-                    self.write_display_with_retry(link, &change.to).await?;
                 }
                 crate::switching::Effect::Land => {
                     if change.to == s.device_id {
@@ -353,7 +288,6 @@ impl Runtime {
             }
             return;
         }
-        let wrote_display = matches!(result.as_ref(), Ok(crate::switching::Effect::Write));
         let error = result.err().map(|e| e.to_string());
         let active = if error.is_some() {
             match self.inject_wait(link, &change.from).await {
@@ -382,16 +316,8 @@ impl Runtime {
             } else {
                 self.log("error", error).await;
             }
-        } else {
-            self.log(
-                "success",
-                if wrote_display {
-                    "显示器输入指令已发送，请以实际画面为准"
-                } else {
-                    "键鼠已切换"
-                },
-            )
-            .await;
+        } else if protection.is_none() {
+            self.log("success", "键鼠已切换").await;
         }
         self.publish_control(link, error.clone().filter(|_| !suppressed))
             .await;
@@ -407,17 +333,18 @@ impl Runtime {
             let this = self.clone();
             let context = link.clone();
             let settling = async move {
-                this.settle_display(&permit, Some(&context), &change.to, wrote_display)
-                    .await;
-                let mut i = this.inner.lock().await;
-                if this.current(&context) {
-                    i.state.switching = false;
-                    i.state.switch_progress = None;
+                match this
+                    .follow_display(permit, &context, &change.to, generation)
+                    .await
+                {
+                    Ok(None) => {
+                        this.log("success", "显示器输入指令已发送，请以实际画面为准")
+                            .await
+                    }
+                    Ok(Some(notice)) => this.log("error", &notice).await,
+                    // Stopping or sleeping reports itself.
+                    Err(_) => {}
                 }
-                // Admission opens only after the old progress is cleared.
-                drop(permit);
-                drop(i);
-                this.publish_control(&context, error).await;
             };
             if self.switch_protection.waits_for_display() {
                 // The observer must continue consuming and reconciling input
@@ -723,6 +650,11 @@ impl Runtime {
             s.display_status != "uncertain",
             "画面状态不确定，请手动恢复提供端画面后重新开始共享"
         );
+        ensure!(
+            s.display_device_id.is_some(),
+            "尚未确定外接屏的画面来源"
+        );
+        let generation = link.input_generation.load(Ordering::Acquire);
         // An inactive input may not appear in the target's display enumeration.
         // Send the chosen target through the current source instead of vetoing
         // it on enumeration; recovery verifies the result with a fresh readback.
@@ -740,61 +672,43 @@ impl Runtime {
                 "键鼠已发生新的跨屏，请重试"
             );
             self.inner.lock().await.state.switching = true;
-            self.switch_stage(link, SwitchStage::WritingInput).await?;
-            let result = match self
-                .write_display_with_retry(link, &target)
-                .await
-                .context("发送输入源指令失败")
-            {
-                Ok(()) => match recovery {
-                    Some(token) => self.confirm_resumed_switch(link, token, &target).await,
-                    None => Ok(()),
-                },
-                Err(error) => Err(error),
-            };
-            // An accepted DDC write with temporarily unavailable readback is
-            // not a failed input transfer. Rolling it back causes the first
-            // press to move input twice while the monitor is changing source.
-            let rollback = result
-                .as_ref()
-                .err()
-                .is_some_and(|error| !error.is::<super::display_recovery::ReadbackUnavailable>());
-            if rollback && self.current(link) {
-                if let Some(from) = &s.active_device_id {
-                    if from != &target {
-                        let restored = self.inject_wait(link, from).await.is_ok();
-                        self.inner.lock().await.state.active_device_id =
-                            restored.then(|| from.clone());
-                    }
-                }
-            }
-            result
+            self.switch_stage(link, SwitchStage::WritingInput).await
         }
         .await;
-        let restore_owner = if result.is_ok() && target != s.device_id {
-            Some(target.as_str())
-        } else {
-            None
-        };
-        if self.current(link) {
-            self.sync_windows_provider_edge(link, restore_owner).await;
-        }
+        // From here on a further transition is no longer the requested one.
         self.command_pending.store(false, Ordering::Release);
-        if self.current(link) {
-            self.settle_display(&protection, Some(link), &target, result.is_ok())
-                .await;
+        let result = match result {
+            Ok(()) => match self
+                .follow_display(protection, link, &target, generation)
+                .await
+            {
+                Ok(None) => Ok(()),
+                Ok(Some(notice)) => Err(anyhow::anyhow!(notice)),
+                Err(error) => Err(error),
+            },
+            Err(error) => {
+                if self.current(link) {
+                    {
+                        let mut i = self.inner.lock().await;
+                        i.state.switching = false;
+                        i.state.switch_progress = None;
+                        drop(protection);
+                    }
+                    self.publish_control(link, Some(format!("{error:#}"))).await;
+                }
+                Err(error)
+            }
+        };
+        if let Some(token) = recovery {
+            // The picture is known again, so the next switch can rely on it.
+            if self.snapshot().await.display_status != "uncertain" {
+                self.display_recovery.lock().await.complete(token);
+            }
         }
         if self.current(link) {
-            {
-                let mut i = self.inner.lock().await;
-                i.state.switching = false;
-                i.state.switch_progress = None;
-                drop(protection);
-            }
-            self.publish_control(link, result.as_ref().err().map(|e| format!("{e:#}")))
-                .await;
-        } else {
-            drop(protection);
+            let restore_owner = Some(target.as_str())
+                .filter(|target| result.is_ok() && *target != s.device_id.as_str());
+            self.sync_windows_provider_edge(link, restore_owner).await;
         }
         result
     }

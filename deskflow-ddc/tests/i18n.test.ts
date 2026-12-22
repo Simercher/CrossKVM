@@ -128,4 +128,21 @@ describe('i18n', () => {
     )
     setLocale('zh-CN')
   })
+
+  it('translates every return notice and points it to the matching settings', () => {
+    const source = readFileSync(
+      resolve(__dirname, '../src-tauri/src/runtime/display_return.rs'),
+      'utf8',
+    )
+    const notices = [...source.matchAll(/^const (\w*RETURN\w*|DISCONNECT_\w+): &str =\s+"(.+)";/gm)]
+    expect(notices).toHaveLength(5)
+    setLocale('en')
+    for (const [, name, message] of notices) {
+      expect(translateRuntimeMessage(message), name).not.toBe(message)
+      expect(errorGuidance({ action: 'switch', message }).destination, name).toBe(
+        name === 'INPUT_RETURN_UNCONFIRMED' ? 'sharing' : 'display',
+      )
+    }
+    setLocale('zh-CN')
+  })
 })

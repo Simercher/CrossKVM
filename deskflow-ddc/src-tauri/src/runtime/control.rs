@@ -889,7 +889,15 @@ impl Runtime {
                             {
                                 Err(anyhow::anyhow!("正在切换或等待显示器稳定，请稍后重试"))
                             } else {
-                                this.request(&link, &method, payload).await
+                                let result = this.request(&link, &method, payload).await;
+                                // The peer shows its own message. Whoever sits
+                                // at the controller needs the notice as well.
+                                if let (Err(error), "switch" | "toggle") =
+                                    (&result, method.as_str())
+                                {
+                                    this.log("error", &format!("{error:#}")).await;
+                                }
+                                result
                             };
                             let _ = link.session.reply(id, result).await;
                         });
@@ -995,7 +1003,26 @@ impl Runtime {
         self.epoch.load(Ordering::Acquire) == epoch
             && self.active_session.load(Ordering::Acquire) == id
     }
-    pub(super) async fn cleanup_session(&self, epoch: u64, id: u64) {
+    /// Stops the engine of a closed session, which releases the input at once.
+    /// A process that cannot be stopped stays tracked and keeps the session.
+    async fn stop_session_engine(&self, epoch: u64, id: u64) -> bool {
+        let mut guard = self.engine.lock().await;
+        if !self.session_matches(epoch, id) {
+            return false;
+        }
+        if let Some(engine) = guard.as_mut() {
+            let pid = engine.pid();
+            if let Err(e) = engine.stop().await {
+                self.log("error", &e.to_string()).await;
+                return false;
+            }
+            self.trace("engine.stopped", json!({"pid":pid,"reason":"sessionEnded"}))
+                .await;
+        }
+        *guard = None;
+        true
+    }
+    pub(super) async fn cleanup_session(self: &Arc<Self>, epoch: u64, id: u64) {
         {
             let mut guard = self.link.lock().await;
             if !self.session_matches(epoch, id) {
@@ -1005,6 +1032,8 @@ impl Runtime {
                 link.session.close();
             }
         }
+        // Input first: a display command still in flight must not hold it up.
+        let engine_stopped = self.stop_session_engine(epoch, id).await;
         // Drain old effects before admitting a new session; an in-flight native
         // command must not change the picture after the new session starts.
         let _command = self.commands.lock().await;
@@ -1017,21 +1046,15 @@ impl Runtime {
             self.log("error", &format!("共享结束后恢复显示输出失败：{error:#}"))
                 .await;
         }
-        {
-            let mut guard = self.engine.lock().await;
-            if !self.session_matches(epoch, id) {
-                return;
+        // A switch that was running has already returned the display itself.
+        let before = self.snapshot().await;
+        let return_due = self.switch_protection.returned_session() != Some(id)
+            && self.display_return_due(&before);
+        if !engine_stopped {
+            if return_due {
+                self.return_after_disconnect(None, epoch, &before).await;
             }
-            if let Some(engine) = guard.as_mut() {
-                let pid = engine.pid();
-                if let Err(e) = engine.stop().await {
-                    self.log("error", &e.to_string()).await;
-                    return;
-                }
-                self.trace("engine.stopped", json!({"pid":pid,"reason":"sessionEnded"}))
-                    .await;
-            }
-            *guard = None;
+            return;
         }
         let mut i = self.inner.lock().await;
         if !self.session_matches(epoch, id) {
@@ -1049,12 +1072,16 @@ impl Runtime {
                 json!({"error":error.to_string()}),
             );
         }
-        self.active_session
-            .compare_exchange(id, 0, Ordering::AcqRel, Ordering::Acquire)
-            .ok();
         drop(i);
         self.clear_clipboard_session().await;
         self.publish();
+        if return_due {
+            self.return_after_disconnect(None, epoch, &before).await;
+        }
+        // Only now may a new session start: no command of this one is left.
+        self.active_session
+            .compare_exchange(id, 0, Ordering::AcqRel, Ordering::Acquire)
+            .ok();
     }
     pub(super) async fn request(
         self: &Arc<Self>,

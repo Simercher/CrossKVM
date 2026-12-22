@@ -640,9 +640,9 @@ pub(super) mod tests {
 
     #[cfg(target_os = "macos")]
     #[tokio::test]
-    async fn native_return_preserves_motion_and_video_for_manual_keep_and_settling_follow() {
+    async fn native_return_preserves_motion_and_video_for_manual_and_keep() {
         use std::os::unix::fs::PermissionsExt;
-        for video in ["manual", "keep", "follow"] {
+        for video in ["manual", "keep"] {
             for method in [DisplayMethod::Ddc, DisplayMethod::Signal] {
                 let dir = tempfile::tempdir().unwrap();
                 let rt = fixture(dir.path(), "host");
@@ -713,10 +713,6 @@ pub(super) mod tests {
                 std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o700)).unwrap();
                 let (remote, mut requests) = attach_with_requests(&rt).await;
                 let link = rt.link.lock().await.clone().unwrap();
-                // Follow mode during display settling still permits an
-                // independent visible screen return, without another write.
-                let protection =
-                    (video == "follow").then(|| rt.switch_protection.enter(None).unwrap());
                 rt.observe_transition(
                     &link,
                     Transition {
@@ -772,7 +768,6 @@ pub(super) mod tests {
                     std::fs::read_to_string(helper.with_extension("calls")).unwrap(),
                     calls
                 );
-                drop(protection);
                 remote.close();
             }
         }
@@ -1536,6 +1531,17 @@ pub(super) mod tests {
             i.state.running = true;
             i.state.control_connected(local.clone());
             i.state.engine = "ready".into();
+            i.state.peer = Some(Peer {
+                id: "receiver".into(),
+                name: "Windows".into(),
+                platform: "win32".into(),
+                fingerprint: "a".repeat(64),
+                file_transfer: false,
+                lock_control: false,
+                input_configured: true,
+                retained_display: false,
+                modifier_mapping: ModifierMapping::Original,
+            });
         }
         runtime.active_session.store(2, Ordering::Release);
         let (remote, mut requests) = attach_with_requests(&runtime).await;
