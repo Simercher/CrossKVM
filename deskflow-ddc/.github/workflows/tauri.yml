@@ -1,0 +1,170 @@
+name: Tauri Build
+on:
+  workflow_dispatch:
+  push:
+    branches: ['main', 'upgrade/tauri-v0.2']
+    tags: ['v*']
+  pull_request:
+    paths:
+      [
+        'src/**',
+        'src-tauri/**',
+        'native/**',
+        'scripts/**',
+        'package.json',
+        'pnpm-lock.yaml',
+        '.github/workflows/tauri.yml',
+        'resources/**',
+        'tests/**',
+        'tsconfig*.json',
+        'vite.config.ts',
+        'pnpm-workspace.yaml',
+      ]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            bundle: app
+            name: macos-arm64
+          - os: macos-15-intel
+            bundle: app
+            name: macos-x86_64
+          - os: windows-latest
+            bundle: nsis
+            name: windows-x64
+    runs-on: ${{ matrix.os }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      # Keep Tauri's official source and hash checks, but request fresh release redirects.
+      TAURI_BUNDLER_TOOLS_GITHUB_MIRROR_TEMPLATE: https://github.com/<owner>/<repo>/releases/download/<version>/<asset>?deskflow-ddc-ci=${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.8.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          cache-on-failure: true
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/cache/restore@v4
+        id: engine-cache
+        with:
+          path: .engine-cache
+          key: engine-${{ runner.os }}-${{ matrix.name }}-${{ hashFiles('scripts/prepare-engine*.mjs', 'scripts/patch-engine.mjs', 'resources/vendor/deskflow/**', 'scripts/prepare-windows-bundler.mjs', 'scripts/download-verified.mjs') }}
+      - run: node --test scripts/download-verified.test.mjs scripts/macos-architecture.test.mjs
+      - if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) {
+            choco install ninja --no-progress -y
+          }
+          if (-not (Test-Path 'C:\Program Files\OpenSSL\include\openssl\ssl.h') -and -not (Test-Path 'C:\Program Files\OpenSSL-Win64\include\openssl\ssl.h')) {
+            choco install openssl --no-progress -y
+          }
+      - if: runner.os == 'macOS'
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          cache: true
+      - if: runner.os == 'Windows'
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          arch: 'win64_msvc2022_64'
+          cache: true
+      - run: pnpm prepare:engine
+      - if: runner.os == 'macOS'
+        run: node --test scripts/engine-patch.test.mjs
+      - if: runner.os == 'Windows'
+        run: node scripts/prepare-windows-bundler.mjs
+      - uses: actions/cache/save@v4
+        if: steps.engine-cache.outputs.cache-hit != 'true'
+        with:
+          path: .engine-cache
+          key: ${{ steps.engine-cache.outputs.cache-primary-key }}
+      - run: pnpm typecheck
+      - run: pnpm build:web
+      - run: pnpm test
+      - if: runner.os == 'macOS'
+        run: pnpm test:native
+      - if: runner.os == 'Windows'
+        run: node scripts/test-windows-native.mjs
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml -- --test-threads=1
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --test bundled_runtime -- --ignored
+      - name: Build Tauri bundle (Unix)
+        if: runner.os != 'Windows'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
+            pnpm build:tauri --bundles ${{ matrix.bundle }} --config '{"bundle":{"createUpdaterArtifacts":true}}'
+          else
+            pnpm build:tauri --bundles ${{ matrix.bundle }}
+          fi
+      - name: Build Tauri bundle (Windows)
+        if: runner.os == 'Windows'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        shell: pwsh
+        run: |
+          if ($env:TAURI_SIGNING_PRIVATE_KEY) {
+            '{"bundle":{"createUpdaterArtifacts":true}}' | Set-Content -Encoding utf8NoBOM -Path tauri.updater.conf.json
+            pnpm build:tauri --bundles ${{ matrix.bundle }} --config tauri.updater.conf.json
+          } else {
+            pnpm build:tauri --bundles ${{ matrix.bundle }}
+          }
+      - if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent 'src-tauri/target/release/bundle/macos/Deskflow DDC.app' 'Deskflow-DDC-${{ matrix.name }}.zip'
+          if [ -f 'src-tauri/target/release/bundle/macos/Deskflow DDC.app.tar.gz' ]; then
+            cp 'src-tauri/target/release/bundle/macos/Deskflow DDC.app.tar.gz' 'Deskflow-DDC-${{ matrix.name }}.app.tar.gz'
+            cp 'src-tauri/target/release/bundle/macos/Deskflow DDC.app.tar.gz.sig' 'Deskflow-DDC-${{ matrix.name }}.app.tar.gz.sig'
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deskflow-ddc-${{ matrix.name }}
+          path: |
+            Deskflow-DDC-*.zip
+            Deskflow-DDC-*.app.tar.gz
+            Deskflow-DDC-*.app.tar.gz.sig
+            src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/nsis/*.exe.sig
+          if-no-files-found: error
+          retention-days: 7
+
+  updater-manifest:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - run: node scripts/generate-updater-manifest.mjs --artifacts-dir artifacts --out latest.json
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('latest.json') != ''
+        with:
+          name: deskflow-ddc-updater-manifest
+          path: latest.json
+          retention-days: 7

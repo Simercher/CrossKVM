@@ -1,0 +1,24 @@
+{
+  "identifier": "main",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-close",
+    "core:window:allow-is-maximized",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        { "url": "https://github.com/Fantasy1316/deskflow-ddc" },
+        { "url": "https://github.com/Fantasy1316/deskflow-ddc/blob/main/README.md" },
+        { "url": "https://github.com/Fantasy1316/deskflow-ddc/blob/main/docs/COMPATIBILITY.md" },
+        { "url": "https://github.com/Fantasy1316/deskflow-ddc/releases" },
+        { "url": "https://github.com/Fantasy1316/deskflow-ddc/issues" },
+        { "url": "https://github.com/Fantasy1316/deskflow-ddc/blob/main/LICENSE" },
+        { "url": "https://github.com/Fantasy1316/deskflow-ddc/blob/main/THIRD_PARTY_NOTICES.md" }
+      ]
+    }
+  ]
+}
