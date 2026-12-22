@@ -90,6 +90,14 @@ pub struct Config {
     pub layout_side: String,
     pub cross_screen_video: String,
     pub retained_display_id: String,
+    /// How long the pointer must rest on a screen edge before switching.
+    /// Used by the provider only and never sent in the app's own peer messages. The
+    /// engine forwards it to its client as a global option, which the client ignores.
+    #[serde(default = "default_switch_delay_ms")]
+    pub switch_delay_ms: u16,
+}
+fn default_switch_delay_ms() -> u16 {
+    300
 }
 impl Default for Config {
     fn default() -> Self {
@@ -123,6 +131,7 @@ impl Default for Config {
             layout_side: "off".into(),
             cross_screen_video: "manual".into(),
             retained_display_id: String::new(),
+            switch_delay_ms: default_switch_delay_ms(),
         }
     }
 }
@@ -204,6 +213,7 @@ impl Config {
                     .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'),
             "独立屏幕无效"
         );
+        ensure!(self.switch_delay_ms <= 2000, "边缘停留时间无效");
         Ok(())
     }
     pub fn ready(&self) -> Result<()> {
@@ -356,6 +366,18 @@ mod tests {
         assert_eq!(decoded.modifier_mapping, ModifierMapping::Common);
         config["modifierMapping"] = "invalid".into();
         assert!(serde_json::from_value::<Config>(config).is_err());
+    }
+    #[test]
+    fn edge_dwell_defaults_to_300_ms_and_is_limited_to_two_seconds() {
+        let mut value = serde_json::to_value(Config::default()).unwrap();
+        assert_eq!(value["switchDelayMs"], 300);
+        value.as_object_mut().unwrap().remove("switchDelayMs");
+        let mut config: Config = serde_json::from_value(value).unwrap();
+        assert_eq!(config.switch_delay_ms, 300);
+        for (delay, valid) in [(0, true), (2000, true), (2001, false)] {
+            config.switch_delay_ms = delay;
+            assert_eq!(config.validate().is_ok(), valid, "{delay}");
+        }
     }
     #[test]
     fn old_profiles_keep_full_sharing_and_unknown_operation_modes_are_rejected() {

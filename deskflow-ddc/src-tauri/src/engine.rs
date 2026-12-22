@@ -362,6 +362,22 @@ pub fn prepare_with_edges(
     };
     let mut text=format!("[core]\ncomputerName=sb-{local}\ncoreMode={}\nprocessMode=0\nport={}\ninterface=\npreventSleep=false\n\n[security]\ntlsEnabled=true\ncheckPeerFingerprints=true\ncertificate={}\n\n[client]\nremoteHost={}\n\n[server]\nexternalConfig=true\nexternalConfigFile={}\nenableClipboard={}\nclipboardSize={}\n\n[log]\nlevel={log_level}\ntoFile=false\n\n",if c.role=="host"{2}else{1},c.deskflow_port,ini(&tls.join("identity.pem").to_string_lossy()),ini(address),ini(&root.join("server.conf").to_string_lossy()),c.clipboard,c.clipboard_megabytes);
     text += &computer_settings(c, local, peer, crate::model::platform());
+    if c.role == "host" {
+        // Deskflow reads the edge wait from its settings, not from server.conf,
+        // and applies it to every edge. With a standalone screen outside follow
+        // mode the application's pointer poll pushes the cursor into the edge
+        // itself and expects an immediate crossing, so the wait stays off there.
+        let polled = c.cross_screen_video != "follow" && !c.retained_display_id.is_empty();
+        text = text.replacen(
+            "[server]\n",
+            &format!(
+                "[server]\nenableSwitchDelay={}\nswitchDelay={}\n",
+                c.switch_delay_ms > 0 && !polled,
+                c.switch_delay_ms
+            ),
+            1,
+        );
+    }
     let settings = root.join("Deskflow.conf");
     atomic_write(&settings, text.as_bytes())?;
     Ok(settings)
@@ -1274,6 +1290,54 @@ mod tests {
                 rules,
                 server_config(&c, &local, &peer.id.to_string(), peer.retained_display).unwrap()
             );
+        }
+    }
+    #[test]
+    fn provider_writes_edge_dwell_only_to_engine_settings() {
+        let directory = tempfile::tempdir().unwrap();
+        identity(directory.path()).unwrap();
+        let local = uuid::Uuid::new_v4().to_string();
+        let remote = peer();
+        let written = |role: &str, video: &str, retained: &str, delay: u16| {
+            let c = Config {
+                role: role.into(),
+                cross_screen_video: video.into(),
+                retained_display_id: retained.into(),
+                switch_delay_ms: delay,
+                layout_side: "right".into(),
+                display_id: "1".into(),
+                local_input: Some(17),
+                peer_input: Some(1),
+                ..Config::default()
+            };
+            let path = prepare(&c, &local, &remote, directory.path(), "127.0.0.1").unwrap();
+            let settings = ini_sections(&std::fs::read_to_string(path).unwrap());
+            let rules = directory.path().join("deskflow/server.conf");
+            (
+                settings["server"].get("enableSwitchDelay").cloned(),
+                settings["server"].get("switchDelay").cloned(),
+                std::fs::read_to_string(rules).unwrap(),
+            )
+        };
+        let pair = |a: &str, b: &str| (Some(a.to_owned()), Some(b.to_owned()));
+        for (role, video, retained, delay, expected) in [
+            ("host", "manual", "", 300, pair("true", "300")),
+            ("host", "keep", "", 2000, pair("true", "2000")),
+            ("host", "follow", "internal", 300, pair("true", "300")),
+            ("host", "follow", "", 0, pair("false", "0")),
+            // The application's own edge poll drives the engine edge here.
+            ("host", "manual", "internal", 300, pair("false", "300")),
+            ("host", "keep", "internal", 300, pair("false", "300")),
+            ("client", "follow", "", 300, (None, None)),
+        ] {
+            let (enabled, value, rules) = written(role, video, retained, delay);
+            assert_eq!(
+                (enabled, value),
+                expected,
+                "{role}/{video}/{retained}/{delay}"
+            );
+            // Hotkeys and links never depend on the dwell time.
+            assert_eq!(rules, written(role, video, retained, 0).2);
         }
     }
     #[test]

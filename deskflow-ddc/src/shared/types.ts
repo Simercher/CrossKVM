@@ -55,6 +55,7 @@ export interface Config {
   layoutSide: 'off' | ScreenSide
   crossScreenVideo: 'manual' | 'follow' | 'keep'
   retainedDisplayId: string
+  switchDelayMs: number
 }
 export interface CursorDisplay {
   id: string

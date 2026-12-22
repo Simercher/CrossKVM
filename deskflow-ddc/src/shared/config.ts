@@ -64,6 +64,7 @@ export const configSchema = z.preprocess(
         .max(128)
         .regex(/^[a-zA-Z0-9_-]*$/)
         .default(''),
+      switchDelayMs: z.number().int().min(0).max(2000).default(300),
     })
     .strict()
     .superRefine((c, ctx) => {
@@ -110,5 +111,6 @@ export function defaultConfig(deviceName: string): Config {
     layoutSide: 'off',
     crossScreenVideo: 'manual',
     retainedDisplayId: '',
+    switchDelayMs: 300,
   }
 }

@@ -225,6 +225,19 @@ export function SettingsPage({
     })),
   ]
 
+  // 0 to 2 s in 0.1 s steps, plus a hand-edited in-between value if one was saved.
+  const delaySteps = Array.from({ length: 21 }, (_, i) => i * 100)
+  const delayOptions = (
+    delaySteps.includes(draft.switchDelayMs)
+      ? delaySteps
+      : [...delaySteps, draft.switchDelayMs].sort((a, b) => a - b)
+  ).map((ms) => ({
+    value: String(ms),
+    label: ms === 0 ? t('立即切换（0 秒）') : t('{seconds} 秒', { seconds: ms / 1000 }),
+  }))
+  // The provider's own edge poll bypasses the engine wait in this combination.
+  const delayUnavailable = draft.crossScreenVideo !== 'follow' && draft.retainedDisplayId !== ''
+
   const formatLogTime = (val: string) => {
     try {
       return new Intl.DateTimeFormat(currentLocale, {
@@ -758,6 +771,25 @@ export function SettingsPage({
                   { value: 'bottom', label: t('下方') },
                 ]}
                 className="w-[280px]"
+              />
+            </SettingRow>
+            <SettingRow
+              title={t('边缘停留时间')}
+              meta={
+                !isHost
+                  ? t('此设置由键鼠提供端管理。')
+                  : delayUnavailable
+                    ? t('使用独立屏幕且画面模式不是跟随时，停留时间不生效，到达边缘即切换。')
+                    : t('鼠标停在屏幕边缘达到此时间才切换，0 秒为立即切换。按钮和快捷键不受影响。')
+              }
+            >
+              <FlatSelect
+                value={isHost ? String(draft.switchDelayMs) : ''}
+                onValueChange={(v) => isHost && patch({ switchDelayMs: Number(v) })}
+                disabled={locked || !isHost}
+                placeholder="—"
+                options={delayOptions}
+                className="w-[180px]"
               />
             </SettingRow>
             <SettingRow

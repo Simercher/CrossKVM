@@ -1043,4 +1043,11 @@ export const enMessages: Record<string, string> = {
   'TLS 1.3 加密直连': 'TLS 1.3 Encrypted Direct',
   '未连接': 'Disconnected',
   '暂无可选项': 'No options available',
+  '边缘停留时间': 'Edge dwell time',
+  '立即切换（0 秒）': 'Immediately (0 s)',
+  '{seconds} 秒': '{seconds} s',
+  '使用独立屏幕且画面模式不是跟随时，停留时间不生效，到达边缘即切换。':
+    'With a standalone screen and a video mode other than follow, the dwell time does not apply: reaching the edge switches immediately.',
+  '鼠标停在屏幕边缘达到此时间才切换，0 秒为立即切换。按钮和快捷键不受影响。':
+    'The pointer must stay at the screen edge this long before switching; 0 seconds switches immediately. Buttons and hotkeys are not affected.',
 }
