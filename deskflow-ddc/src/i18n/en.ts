@@ -53,8 +53,6 @@ export const enMessages: Record<string, string> = {
   '查看源代码，参与项目建设': 'Browse source code and contribute',
   '使用指南': 'User Guide',
   '从首次配对到显示器配置': 'From first pairing to display setup',
-  '版本更新': 'Releases',
-  '查看更新内容与下载安装包': 'View release notes and download installers',
   '反馈与建议': 'Feedback & Issues',
   '报告问题，分享你的使用体验': 'Report bugs or share suggestions',
   '暂时无法打开浏览器，请复制下方链接后访问。':

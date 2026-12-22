@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BookOpen, Code2, Download, ExternalLink, GitBranch, Heart, MessageSquare } from 'lucide-react'
+import { BookOpen, Code2, ExternalLink, GitBranch, Heart, MessageSquare } from 'lucide-react'
 import { version } from '../../package.json'
 import appIcon from '../assets/app-icon.png'
 import { Badge, Card } from './ui/primitives'
@@ -24,7 +24,6 @@ export function AboutPage() {
   const links = [
     { id: 'repository' as const, icon: GitBranch, title: '开源仓库', detail: '查看源代码，参与项目建设' },
     { id: 'guide' as const, icon: BookOpen, title: '使用指南', detail: '从首次配对到显示器配置' },
-    { id: 'releases' as const, icon: Download, title: '版本更新', detail: '查看更新内容与下载安装包' },
     { id: 'feedback' as const, icon: MessageSquare, title: '反馈与建议', detail: '报告问题，分享你的使用体验' },
   ]
 

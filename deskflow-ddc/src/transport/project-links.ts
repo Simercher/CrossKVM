@@ -5,7 +5,6 @@ export const projectLinks = {
   repository: 'https://github.com/Fantasy1316/deskflow-ddc',
   guide: 'https://github.com/Fantasy1316/deskflow-ddc/blob/main/README.md',
   compatibility: 'https://github.com/Fantasy1316/deskflow-ddc/blob/main/docs/COMPATIBILITY.md',
-  releases: 'https://github.com/Fantasy1316/deskflow-ddc/releases',
   feedback: 'https://github.com/Fantasy1316/deskflow-ddc/issues',
   license: 'https://github.com/Fantasy1316/deskflow-ddc/blob/main/LICENSE',
   notices: 'https://github.com/Fantasy1316/deskflow-ddc/blob/main/THIRD_PARTY_NOTICES.md',

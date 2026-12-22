@@ -27,6 +27,11 @@ describe('project links', () => {
     }
   })
 
+  it('never leads to upstream installers, which would overwrite CrossKVM', () => {
+    const urls = [...Object.values(projectLinks), JSON.stringify(capability)]
+    expect(urls.filter((url) => url.includes('/releases'))).toEqual([])
+  })
+
   it('leaves browser preview links to normal anchor navigation', async () => {
     vi.mocked(isTauri).mockReturnValue(false)
     const preventDefault = vi.fn()
