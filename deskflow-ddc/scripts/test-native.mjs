@@ -38,6 +38,30 @@ execFileSync(
   { stdio: 'inherit' },
 )
 execFileSync('.native-cache/test-ddc', [], { stdio: 'inherit' })
+if (process.platform === 'darwin') {
+  execFileSync(
+    'clang',
+    [
+      '-fmodules',
+      '-fmodules-cache-path=.native-cache',
+      '-Wall',
+      '-Wextra',
+      '-Iresources/vendor/m1ddc/headers',
+      '-framework',
+      'CoreDisplay',
+      '-framework',
+      'Foundation',
+      '-framework',
+      'IOKit',
+      'native/tests/ddc-request.m',
+      'resources/vendor/m1ddc/sources/i2c.m',
+      '-o',
+      '.native-cache/test-ddc-request',
+    ],
+    { stdio: 'inherit' },
+  )
+  execFileSync('.native-cache/test-ddc-request', [], { stdio: 'inherit' })
+}
 execFileSync(
   'clang',
   [

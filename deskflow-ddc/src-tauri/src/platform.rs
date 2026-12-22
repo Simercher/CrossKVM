@@ -226,13 +226,13 @@ impl Platform {
         }
         if platform() == "win32" {
             let v = self.win("list", serde_json::json!({})).await?;
-            return Ok(if v.is_array() {
+            return Ok(with_input_sources(if v.is_array() {
                 v
             } else if v.is_null() {
                 serde_json::json!([])
             } else {
                 serde_json::json!([v])
-            });
+            }));
         }
         ensure!(platform() == "darwin", "当前系统不支持 DDC");
         let text = self
@@ -261,7 +261,7 @@ impl Platform {
             .await
             {
                 if let Some(value) = parse_input(&value) {
-                    monitor["currentInput"] = value.into();
+                    monitor["currentInput"] = input_source(value, protocol).into();
                     monitor["readable"] = true.into();
                 }
             }
@@ -358,7 +358,10 @@ impl Platform {
         );
         if platform() == "win32" {
             let value = self.win("get", serde_json::json!({"monitorId":id})).await?;
-            return Ok(value.as_u64().and_then(|v| u16::try_from(v).ok()));
+            return Ok(value
+                .as_u64()
+                .and_then(|v| u16::try_from(v).ok())
+                .map(|v| input_source(v, protocol)));
         }
         ensure!(platform() == "darwin", "当前系统不支持 DDC");
         let output = tokio::time::timeout(
@@ -375,7 +378,7 @@ impl Platform {
         )
         .await
         .context("读取显示器输入源超时")??;
-        Ok(parse_input(&output))
+        Ok(parse_input(&output).map(|v| input_source(v, protocol)))
     }
     pub async fn input_diagnostics(&self) -> Result<Value> {
         ensure!(platform() == "darwin", "当前系统不支持此项键鼠诊断");
@@ -521,6 +524,29 @@ fn parse_input(output: &str) -> Option<u16> {
     value.parse().ok()
 }
 
+/// VCP 0x60 is non-continuous: MCCS defines only its low byte. Some displays
+/// put other data in the reserved high byte: a Dell P2421 replies 0x1111 on
+/// HDMI (0x11) and 0x110F on DisplayPort (0x0F).
+fn input_source(value: u16, protocol: crate::ddc::InputProtocol) -> u16 {
+    match protocol {
+        crate::ddc::InputProtocol::Standard => value & 0x00ff,
+        crate::ddc::InputProtocol::InputAlt => value,
+    }
+}
+
+/// Windows returns raw VCP values for a whole scan. It only supports 0x60.
+fn with_input_sources(mut monitors: Value) -> Value {
+    for monitor in monitors.as_array_mut().into_iter().flatten() {
+        let raw = monitor["currentInput"]
+            .as_u64()
+            .and_then(|v| u16::try_from(v).ok());
+        if let Some(raw) = raw {
+            monitor["currentInput"] = input_source(raw, crate::ddc::InputProtocol::Standard).into();
+        }
+    }
+    monitors
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -566,6 +592,48 @@ if [ "$3 $4" = 'get input' ]; then echo 15; exit 0; fi
         assert!(calls.contains(&format!("display {id} set input 208")));
         assert!(calls.contains(&format!("display {id} set input-alt 144")));
         assert!(calls.ends_with(&format!("display {id} get input-alt\n")));
+    }
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    async fn standard_input_reads_ignore_the_reserved_high_byte() {
+        use std::os::unix::fs::PermissionsExt;
+        // Arrange: a Dell P2421 on HDMI (0x11) replies with 0x1111.
+        let directory = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(directory.path().join("native/bin")).unwrap();
+        let platform = Platform::new(directory.path().into());
+        let helper = platform.mac_ddc_helper();
+        let id = "12345678-1234-1234-1234-123456789ABC";
+        std::fs::write(
+            &helper,
+            format!(
+                "#!/bin/sh\nif [ \"$1 $2\" = 'display list' ]; then echo '[1] DELL ({id})'; else echo 4369; fi\n"
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o700)).unwrap();
+
+        // Act
+        let standard = platform.current_input(id).await.unwrap();
+        let alternate = platform
+            .current_input_with_protocol(id, crate::ddc::InputProtocol::InputAlt)
+            .await
+            .unwrap();
+        let scanned = platform.list().await.unwrap();
+
+        // Assert
+        assert_eq!(standard, Some(17));
+        assert_eq!(alternate, Some(4369));
+        assert_eq!(scanned[0]["currentInput"], 17);
+    }
+    #[test]
+    fn windows_scans_ignore_the_reserved_high_byte_and_keep_unreadable_displays() {
+        let monitors = serde_json::json!([
+            {"id":"a","currentInput":0x110f,"readable":true},
+            {"id":"b","currentInput":null,"readable":false}
+        ]);
+        let monitors = with_input_sources(monitors);
+        assert_eq!(monitors[0]["currentInput"], 15);
+        assert!(monitors[1]["currentInput"].is_null());
     }
     #[cfg(unix)]
     #[tokio::test]

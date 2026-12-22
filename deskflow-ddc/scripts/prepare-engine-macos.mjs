@@ -73,6 +73,10 @@ export function prepareMacCore({ root, cache, source, sourceRevision, target, ar
   const directory = join(buildRoot, `deskflow-${sourceRevision}`)
   patchEngine(directory, root)
   const build = join(buildRoot, 'build')
+  // Qt 6.8.3 always links AGL, which the macOS 26 SDK removed. Nothing here
+  // uses AGL, so resolve it to OpenGL, which Qt already links.
+  const sdk = execFileSync('xcrun', ['--show-sdk-path'], { encoding: 'utf8' }).trim()
+  const openGl = join(sdk, 'System/Library/Frameworks/OpenGL.framework')
   run('cmake', [
     '-S',
     directory,
@@ -91,6 +95,7 @@ export function prepareMacCore({ root, cache, source, sourceRevision, target, ar
     `-DOPENSSL_INCLUDE_DIR=${join(sslPrefix, 'include')}`,
     `-DOPENSSL_SSL_LIBRARY=${join(sslPrefix, 'lib/libssl.a')}`,
     `-DOPENSSL_CRYPTO_LIBRARY=${join(sslPrefix, 'lib/libcrypto.a')}`,
+    `-DWrapOpenGL_AGL:FILEPATH=${openGl}`,
   ])
   run('cmake', ['--build', build, '--target', 'deskflow-core', '--parallel', '4'])
   // Package a private core-only bundle. Deploy the same Qt that compiled it;
