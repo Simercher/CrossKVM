@@ -585,6 +585,7 @@ pub(super) mod tests {
             ),
             updates: watch::channel(state.clone()).0,
             source_reminders: watch::channel(0).0,
+            return_notice: watch::channel(None).0,
             inner: Mutex::new(Inner {
                 store,
                 state,
@@ -1513,18 +1514,20 @@ pub(super) mod tests {
     }
 
     #[tokio::test]
-    async fn stop_restart_keeps_receiver_picture_and_routes_return_command_through_receiver() {
+    async fn an_unconfirmed_stop_allows_an_immediate_switch_after_restarting() {
         let directory = tempfile::tempdir().unwrap();
         let runtime = fixture(directory.path(), "host");
         runtime.stop().await.unwrap();
         let stopped = runtime.snapshot().await;
         assert!(!stopped.running && !stopped.connected);
         assert!(stopped.active_device_id.is_none());
-        assert_eq!(stopped.display_device_id.as_deref(), Some("receiver"));
-        assert_eq!(stopped.display_status, "commanded");
+        // There is deliberately no local native binary, so nothing confirms
+        // that stopping brought the picture back.
+        assert!(stopped.display_device_id.is_none());
+        assert_eq!(stopped.display_status, "uncertain");
 
-        // Recreate the control/input session while the physical screen still
-        // displays Windows. The input engine starts locally, independently of video.
+        // Recreate the control/input session while the physical screen may still
+        // display Windows. The input engine starts locally, independently of video.
         let local = stopped.device_id.clone();
         {
             let mut i = runtime.inner.lock().await;
@@ -1548,7 +1551,6 @@ pub(super) mod tests {
         let link = runtime.link.lock().await.clone().unwrap();
         let restarted = runtime.snapshot().await;
         assert_eq!(restarted.active_device_id.as_deref(), Some(local.as_str()));
-        assert_eq!(restarted.display_device_id.as_deref(), Some("receiver"));
         // Returning to the still-visible receiver must not be rejected as a
         // hidden edge; this was the cause of the repeated cursor bounce.
         assert_eq!(
@@ -1557,7 +1559,7 @@ pub(super) mod tests {
                 manual: true,
                 keep: true,
                 target_retained: false,
-                video_source: restarted.display_device_id.as_deref(),
+                video_source: Some("receiver"),
                 target: "receiver",
                 uncertain: false,
             })
@@ -1581,8 +1583,8 @@ pub(super) mod tests {
             }
             panic!("No input-source command reached the visible receiver");
         });
-        // There is deliberately no local native binary. The supplementary
-        // local attempt must not erase the accepted receiver command.
+        // The supplementary local attempt must not erase the accepted receiver
+        // command, and no reading is needed first.
         runtime.command_switch(&link, local.clone()).await.unwrap();
         let remote = receiver.await.unwrap();
         let switched = runtime.snapshot().await;
@@ -1592,16 +1594,17 @@ pub(super) mod tests {
     }
 
     #[tokio::test]
-    async fn stop_keeps_picture_in_both_roles_and_marks_an_interrupted_switch_uncertain() {
+    async fn only_the_controller_returns_the_picture_when_it_stops() {
         for role in ["host", "client"] {
             let directory = tempfile::tempdir().unwrap();
             let runtime = fixture(directory.path(), role);
             runtime.stop().await.unwrap();
             runtime.stop().await.unwrap();
             let state = runtime.snapshot().await;
-            assert_eq!(state.display_device_id.as_deref(), Some("receiver"));
+            // Without a native helper the controller cannot confirm its return.
+            assert_eq!(state.display_device_id.is_none(), role == "host");
             assert_eq!(state.last_display_device_id.as_deref(), Some("receiver"));
-            assert_eq!(state.display_status, "commanded");
+            assert_eq!(state.display_status == "uncertain", role == "host");
             runtime.inner.lock().await.state.switching = true;
             runtime.stop().await.unwrap();
             let interrupted = runtime.snapshot().await;
@@ -1615,7 +1618,7 @@ pub(super) mod tests {
     }
 
     #[tokio::test]
-    async fn missing_panel_closes_input_session_but_preserves_reconnect_and_picture() {
+    async fn missing_panel_closes_input_session_and_only_the_controller_returns_the_picture() {
         for role in ["host", "client"] {
             let directory = tempfile::tempdir().unwrap();
             let runtime = fixture(directory.path(), role);
@@ -1641,8 +1644,9 @@ pub(super) mod tests {
             assert!(paused.running);
             assert_eq!(paused.listening, role == "host");
             assert!(!paused.connected);
-            assert_eq!(paused.display_device_id.as_deref(), Some("receiver"));
-            assert_eq!(paused.display_status, "commanded");
+            // The controller sent for its picture, but no helper confirms it.
+            assert_eq!(paused.display_device_id.is_none(), role == "host");
+            assert_eq!(paused.display_status == "uncertain", role == "host");
             runtime.apply_topology(1, panels()).await;
             assert!(*runtime.topology_ready.borrow());
             let restored = runtime.snapshot().await;

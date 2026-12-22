@@ -879,26 +879,8 @@ impl Runtime {
                         let received = std::time::Instant::now();
                         tokio::spawn(async move {
                             let _permit = permit;
-                            let result = if matches!(
-                                method.as_str(),
-                                "switch"
-                                    | "toggle"
-                                    | "confirm-display-source"
-                                    | "detect-display-source"
-                            ) && this.switch_protection.blocks(received)
-                            {
-                                Err(anyhow::anyhow!("正在切换或等待显示器稳定，请稍后重试"))
-                            } else {
-                                let result = this.request(&link, &method, payload).await;
-                                // The peer shows its own message. Whoever sits
-                                // at the controller needs the notice as well.
-                                if let (Err(error), "switch" | "toggle") =
-                                    (&result, method.as_str())
-                                {
-                                    this.log("error", &format!("{error:#}")).await;
-                                }
-                                result
-                            };
+                            let result =
+                                this.serve_request(&link, &method, payload, received).await;
                             let _ = link.session.reply(id, result).await;
                         });
                     }
@@ -1023,11 +1005,16 @@ impl Runtime {
         true
     }
     pub(super) async fn cleanup_session(self: &Arc<Self>, epoch: u64, id: u64) {
+        let away;
         {
             let mut guard = self.link.lock().await;
             if !self.session_matches(epoch, id) {
                 return;
             }
+            // Releasing the input below already changes what this looks at.
+            let slept_away = self.switch_protection.take_slept_away();
+            away = self.away(&self.snapshot().await) || slept_away;
+            self.switch_protection.clear_pending_resume();
             if let Some(link) = guard.take() {
                 link.session.close();
             }
@@ -1048,11 +1035,24 @@ impl Runtime {
         }
         // A switch that was running has already returned the display itself.
         let before = self.snapshot().await;
-        let return_due = self.switch_protection.returned_session() != Some(id)
-            && self.display_return_due(&before);
+        let unanswered = self.switch_protection.returned_session() != Some(id);
+        let return_due = unanswered && before.connected && self.display_return_due(&before);
+        let away = away || self.switch_protection.take_slept_away();
+        let ended = display_return::Ended {
+            before: &before,
+            away,
+            stopping: false,
+            only_if_left: !return_due,
+        };
+        let check = unanswered
+            && !return_due
+            && self.switch_protection.slept_here()
+            && self.returns_display(&before);
+        let return_due = return_due || check;
         if !engine_stopped {
+            self.switch_protection.set_slept_here(check);
             if return_due {
-                self.return_after_disconnect(None, epoch, &before).await;
+                self.return_after_disconnect(epoch, ended).await;
             }
             return;
         }
@@ -1066,6 +1066,9 @@ impl Runtime {
             i.state.reset_display();
         }
         i.state.control_disconnected();
+        // Under the same lock as the state that sleeping looks at.
+        // A return that still has to look at the monitor clears it itself.
+        self.switch_protection.set_slept_here(check);
         if let Err(error) = self.update_receiver_route(&i.state) {
             let _ = i.diagnostics.record(
                 "input.receiverRouteFailed",
@@ -1076,12 +1079,38 @@ impl Runtime {
         self.clear_clipboard_session().await;
         self.publish();
         if return_due {
-            self.return_after_disconnect(None, epoch, &before).await;
+            self.return_after_disconnect(epoch, ended).await;
+        } else if unanswered && away {
+            self.report_input_disconnect().await;
         }
         // Only now may a new session start: no command of this one is left.
         self.active_session
             .compare_exchange(id, 0, Ordering::AcqRel, Ordering::Acquire)
             .ok();
+    }
+    /// Answers one request of the peer.
+    async fn serve_request(
+        self: &Arc<Self>,
+        link: &Arc<Link>,
+        method: &str,
+        payload: Value,
+        received: std::time::Instant,
+    ) -> Result<Value> {
+        let switches = matches!(
+            method,
+            "switch" | "toggle" | "confirm-display-source" | "detect-display-source"
+        );
+        ensure!(
+            !switches || !self.switch_protection.blocks(received),
+            "正在切换或等待显示器稳定，请稍后重试"
+        );
+        let result = self.request(link, method, payload).await;
+        // The peer shows its own message. Whoever sits at the controller needs
+        // the notice as well.
+        if let (Err(error), "switch" | "toggle") = (&result, method) {
+            self.log_failure("", error).await;
+        }
+        result
     }
     pub(super) async fn request(
         self: &Arc<Self>,
@@ -1465,5 +1494,33 @@ impl Runtime {
             self.publish();
         }
         Ok(())
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod peer_request_tests {
+    use super::super::display_return::tests::*;
+    use super::*;
+
+    #[tokio::test]
+    async fn a_failed_switch_the_peer_asked_for_is_logged_once() {
+        let f = Fixture::new(PeerDdc::Fails).await;
+        let link = f.link().await;
+        link.peer.send_replace(Some(super::super::tests::peer()));
+        let ask = || {
+            f.runtime
+                .serve_request(&link, "toggle", Value::Null, std::time::Instant::now())
+        };
+        f.flag("ignore", "2");
+        let error = ask().await.unwrap_err();
+        assert!(
+            error.to_string().contains("未能确认外接屏已切换"),
+            "{error:#}"
+        );
+        assert_eq!(f.log_count("未能确认外接屏已切换").await, 1);
+        // A failure that nothing else reported still reaches the log.
+        f.runtime.inner.lock().await.state.engine = "connecting".into();
+        assert!(ask().await.is_err());
+        assert_eq!(f.log_count("键鼠尚未就绪").await, 1);
     }
 }

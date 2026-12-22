@@ -47,7 +47,7 @@ impl Runtime {
     /// Interrupt network/input waits before acquiring the ordinary action lock.
     /// Native output operations finish under their existing deadlines and locks;
     /// never drop a half-applied display operation and race it with restoration.
-    pub async fn emergency_stop(&self) -> Result<()> {
+    pub async fn emergency_stop(self: &Arc<Self>) -> Result<()> {
         self.interrupt_switch_wait();
         {
             let mut i = self.inner.lock().await;
@@ -72,7 +72,10 @@ impl Runtime {
             let mut i = self.inner.lock().await;
             i.state.emergency_stopping = false;
             i.state.switch_progress = None;
-            i.state.last_error = result.as_ref().err().map(|e| format!("{e:#}"));
+            // Keep the explanation when the display could not be confirmed back.
+            if result.is_err() || self.current_return_notice() != Some(ReturnNotice::CheckInput) {
+                i.state.last_error = result.as_ref().err().map(|e| format!("{e:#}"));
+            }
         }
         self.publish();
         self.trace(

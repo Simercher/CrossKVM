@@ -19,6 +19,13 @@ pub(super) fn windows_provider_edges(s: &Snapshot) -> engine::ProviderEdges {
     }
 }
 
+/// What the engine's reports are checked against.
+pub(super) struct EngineSide {
+    pub(super) peer_fingerprint: String,
+    pub(super) host: bool,
+    pub(super) local_device_id: String,
+}
+
 impl Runtime {
     pub(super) async fn engine_provider_edges(&self) -> engine::ProviderEdges {
         self.engine
@@ -192,7 +199,7 @@ impl Runtime {
         let settings =
             engine::prepare_with_edges(&c, &id, peer, &dir, &address.to_string(), open_edges)?;
         let binary = self.binary(&c)?;
-        let (tx, mut rx) = mpsc::channel(64);
+        let (tx, rx) = mpsc::channel(64);
         let (transitions, mut changes) = mpsc::channel(32);
         let starting_at = std::time::Instant::now();
         let launch_mode = if cfg!(windows) && c.windows_secure_input && c.role == "client" {
@@ -270,12 +277,52 @@ impl Runtime {
                     .await;
             }
         });
+        self.watch_engine_events(
+            link,
+            rx,
+            transitions,
+            observers.clone(),
+            EngineSide {
+                peer_fingerprint: peer.fingerprint.clone(),
+                host: c.role == "host",
+                local_device_id: id.clone(),
+            },
+        );
         let this = self.clone();
         let context = link.clone();
-        let expected = peer.fingerprint.clone();
-        let host = c.role == "host";
-        let local_device_id = id.clone();
-        let event_cancel = observers.clone();
+        tokio::spawn(async move {
+            tokio::select! {
+                biased;
+                _ = observers.cancelled() => return,
+                _ = tokio::time::sleep(Duration::from_secs(25)) => {}
+            }
+            if this.current(&context)
+                && !observers.is_cancelled()
+                && this.snapshot().await.engine != "ready"
+            {
+                this.log("error", "引擎连接超时，请检查两端权限、端口和诊断日志")
+                    .await;
+                context.session.close();
+            }
+        });
+        Ok(())
+    }
+    /// Acts on what the engine reports until it ends or its session does.
+    pub(super) fn watch_engine_events(
+        self: &Arc<Self>,
+        link: &Arc<Link>,
+        mut rx: mpsc::Receiver<engine::Event>,
+        transitions: mpsc::Sender<(u64, std::time::Instant, Transition)>,
+        event_cancel: CancellationToken,
+        side: EngineSide,
+    ) {
+        let EngineSide {
+            peer_fingerprint: expected,
+            host,
+            local_device_id,
+        } = side;
+        let this = self.clone();
+        let context = link.clone();
         tokio::spawn(async move {
             loop {
                 let next = tokio::select! {
@@ -290,6 +337,9 @@ impl Runtime {
                     break;
                 }
                 match event {
+                    engine::Event::EmergencyReturn => {
+                        this.emergency_return(&context).await;
+                    }
                     engine::Event::ShortcutPressed(provider) => {
                         if this.switch_protection.busy() {
                             this.trace("switch.suppressed", json!({"entry":"nativeShortcut"}))
@@ -304,7 +354,7 @@ impl Runtime {
                                 .native_switch_shortcut_at(&session, &provider, received)
                                 .await
                             {
-                                runtime.log("error", &format!("{error:#}")).await;
+                                runtime.log_failure("", &error).await;
                             }
                         });
                     }
@@ -451,24 +501,6 @@ impl Runtime {
                 }
             }
         });
-        let this = self.clone();
-        let context = link.clone();
-        tokio::spawn(async move {
-            tokio::select! {
-                biased;
-                _ = observers.cancelled() => return,
-                _ = tokio::time::sleep(Duration::from_secs(25)) => {}
-            }
-            if this.current(&context)
-                && !observers.is_cancelled()
-                && this.snapshot().await.engine != "ready"
-            {
-                this.log("error", "引擎连接超时，请检查两端权限、端口和诊断日志")
-                    .await;
-                context.session.close();
-            }
-        });
-        Ok(())
     }
     #[cfg(test)]
     pub(super) async fn native_switch_shortcut(

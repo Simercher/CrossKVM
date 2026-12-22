@@ -69,6 +69,20 @@ const exactRuntimeMessages: Record<string, string> = {
     'Input switch command sent, but settling timed out; actual display input is not confirmed yet, please retry shortly',
   '输入源指令已发送，但显示器仍停留在原画面（可能触发了显示器自动选源回弹或目标口暂无信号），已校正当前画面来源':
     'Input switch command sent, but the monitor remained on the previous input (possibly bounced back by monitor Auto-Source or no active signal on the target port); current display source has been reconciled',
+  '输入源指令已发送，但显示器仍停留在原画面（可能触发了显示器自动选源回弹或目标口暂无信号）':
+    'Input switch command sent, but the monitor remained on the previous input (possibly bounced back by monitor Auto-Source or no active signal on the target port)',
+  '画面已切换，但未能确认键鼠已到达另一台电脑':
+    'The picture switched, but keyboard and mouse could not be confirmed on the other computer',
+  '连接已断开，键鼠已回到键鼠提供端':
+    'Connection lost; keyboard and mouse are back on the host computer',
+  '共享已停止，无法确认画面是否已回到键鼠提供端；如果看不到画面，请使用显示器自身的按键选择键鼠提供端的输入源':
+    'Sharing stopped, but the picture could not be confirmed on the host computer. If you cannot see it, use the buttons on the monitor to select the host computer’s input',
+  '键鼠连接已恢复，但未能自动回到另一台电脑，请重新切换':
+    'The keyboard and mouse connection is back, but they could not return to the other computer by themselves. Please switch again',
+  '电脑已唤醒，但没有检测到亮起的屏幕；屏幕亮起后才会切回画面并接受新连接':
+    'The computer is awake, but no lit screen was detected; the picture returns and new connections are accepted once a screen turns on',
+  '键鼠和画面已返回键鼠提供端': 'Keyboard, mouse and picture are back on the host computer',
+  '正在返回键鼠提供端，请稍后重试': 'Returning to the host computer, please retry shortly',
   '未能确认外接屏已切换，键鼠和画面已回到键鼠提供端':
     'Could not confirm that the external display switched; keyboard, mouse and picture are back on the host computer',
   '无法确认画面是否已回到键鼠提供端；如果看不到画面，请使用显示器自身的按键选择键鼠提供端的输入源':

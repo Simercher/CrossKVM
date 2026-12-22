@@ -1,20 +1,28 @@
 use super::*;
 
 impl Runtime {
+    pub(super) fn fail_input_waiter(&self, link: &Link, target: Option<String>) {
+        let Some(to) = target else { return };
+        let _ = self.completed.send(Completed {
+            session: link.id,
+            to,
+            error: Some("键鼠连接已中断，请等待重新连接".into()),
+            position: None,
+        });
+    }
     fn fail_input_waiters(&self, link: &Link, state: &Snapshot) {
-        for target in [
-            Some(state.device_id.clone()),
-            state.peer.as_ref().map(|p| p.id.clone()),
-        ]
-        .into_iter()
-        .flatten()
-        {
-            let _ = self.completed.send(Completed {
-                session: link.id,
-                to: target,
-                error: Some("键鼠连接已中断，请等待重新连接".into()),
-                position: None,
-            });
+        self.fail_input_waiter(link, Some(state.device_id.clone()));
+        self.fail_input_waiter(link, state.peer.as_ref().map(|p| p.id.clone()));
+    }
+    /// Remembers that input was on the peer, or on its way there, so that it
+    /// can go back once its connection is up again.
+    fn remember_lost_input(&self, link: &Link, s: &Snapshot, on_peer: bool) {
+        let heading = match self.switch_protection.target() {
+            Some(target) => target != s.device_id,
+            None => on_peer,
+        };
+        if heading {
+            self.switch_protection.set_pending_resume(link.id);
         }
     }
     pub(super) async fn engine_connection_changed(self: &Arc<Self>, link: &Arc<Link>, line: &str) {
@@ -31,6 +39,14 @@ impl Runtime {
         if !self.current(link) {
             return;
         }
+        if i.state.config.role == "host" && !connected {
+            let s = &i.state;
+            let on_peer = s
+                .active_device_id
+                .as_ref()
+                .is_some_and(|id| id != &s.device_id);
+            self.remember_lost_input(link, s, on_peer);
+        }
         let s = &mut i.state;
         let host = s.config.role == "host";
         let was_ready = s.engine == "ready";
@@ -42,15 +58,15 @@ impl Runtime {
         } else if !host && !connected {
             s.active_device_id = None;
         }
-        // A running display transaction sees the new generation and returns.
+        // A running display transaction goes on without the input connection.
         let settled = !self.switch_protection.busy();
         if !connected && settled && !self.command_pending.load(Ordering::Acquire) {
             s.switching = false;
         }
         let state = s.clone();
         drop(i);
-        if host && was_ready && !connected && settled && self.display_return_due(&state) {
-            self.return_after_input_loss(link);
+        if host && connected && !was_ready {
+            self.resume_input(link);
         }
         if !connected {
             self.fail_input_waiters(link, &state);
@@ -78,6 +94,7 @@ impl Runtime {
         // A forced return is recovery evidence, never a natural edge or an
         // acknowledgement of an outstanding video/input command.
         link.input_generation.fetch_add(1, Ordering::AcqRel);
+        self.remember_lost_input(link, &i.state, true);
         i.state.active_device_id = Some(change.to.clone());
         let settled = !self.switch_protection.busy();
         if settled && !self.command_pending.load(Ordering::Acquire) {
@@ -85,9 +102,6 @@ impl Runtime {
         }
         let state = i.state.clone();
         drop(i);
-        if settled && self.display_return_due(&state) {
-            self.return_after_input_loss(link);
-        }
         self.fail_input_waiters(link, &state);
         self.trace(
             "input.forcedReturn",
@@ -230,9 +244,9 @@ mod tests {
                     let dir = tempfile::tempdir().unwrap();
                     let (rt, remote) = setup(dir.path(), role, method, video).await;
                     let link = rt.link.lock().await.clone().unwrap();
-                    if role == "host" && method == DisplayMethod::Ddc {
-                        // A picture on the peer is returned instead, which the
-                        // display_return tests cover.
+                    if role == "host" {
+                        // With the picture on the peer the input goes back,
+                        // which the input_resume tests cover.
                         let mut i = rt.inner.lock().await;
                         i.state.display_device_id = Some(i.state.device_id.clone());
                         i.state.last_display_device_id = Some(i.state.device_id.clone());
@@ -265,8 +279,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn forced_return_is_recovery_not_a_successful_transfer_and_stale_transition_cannot_override_it(
-    ) {
+    async fn a_forced_return_takes_only_the_input_back_and_leaves_the_display_behind() {
         let dir = tempfile::tempdir().unwrap();
         let (rt, remote) = setup(dir.path(), "host", DisplayMethod::Ddc, "manual").await;
         let link = rt.link.lock().await.clone().unwrap();
@@ -296,9 +309,19 @@ mod tests {
             0,
         )
         .await;
+        // The peer double rejects any display command that would follow.
+        tokio::time::sleep(Duration::from_millis(100)).await;
         let after = rt.snapshot().await;
         assert_eq!(after.active_device_id, Some(before.device_id));
         assert_eq!(after.display_device_id, before.display_device_id);
+        assert_eq!(after.display_status, "commanded");
+        assert!(!rt.switch_protection.busy());
+        assert!(rt.current_return_notice().is_none());
+        assert_eq!(
+            rt.switch_protection.pending_resume(),
+            Some(link.id),
+            "input goes back once its connection is up again"
+        );
         assert!(completed.try_recv().is_err());
         assert!(after.logs.iter().all(|line| line.message != "键鼠已切换"));
         remote.close();
@@ -312,9 +335,6 @@ mod tests {
                 let dir = tempfile::tempdir().unwrap();
                 let (rt, remote) = setup(dir.path(), "host", method, video).await;
                 let link = rt.link.lock().await.clone().unwrap();
-                // The peer's picture was not selected by this application, so
-                // losing the input does not return it.
-                rt.inner.lock().await.state.last_display_device_id = None;
                 let before = rt.snapshot().await;
                 let helper = rt.platform.resources.join("native/bin/mac-hotkey");
                 std::fs::create_dir_all(helper.parent().unwrap()).unwrap();

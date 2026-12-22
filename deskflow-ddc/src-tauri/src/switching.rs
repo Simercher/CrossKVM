@@ -25,6 +25,10 @@ pub fn decide(p: Policy<'_>) -> Result<Effect> {
     {
         return Ok(Effect::Land);
     }
+    // Without knowing the picture, a switch simply sends it along again.
+    if p.uncertain && !p.manual && !(p.keep && p.target_retained) {
+        return Ok(Effect::Write);
+    }
     ensure!(
         !p.uncertain,
         "画面状态不确定，请手动恢复提供端画面并重新开始共享"
@@ -89,12 +93,19 @@ mod tests {
         assert_eq!(decide(p).unwrap(), Effect::None);
     }
     #[test]
-    fn uncertainty_does_not_fall_back_to_keyboard_owner() {
-        let mut p = policy();
-        p.target_retained = false;
-        p.uncertain = true;
-        p.video_source = None;
-        assert!(decide(p).is_err());
+    fn an_unconfirmed_picture_is_sent_along_again_except_for_input_only_edges() {
+        for (manual, keep, writes) in [
+            (false, false, true),
+            (false, true, true),
+            (true, true, false),
+        ] {
+            let mut p = policy();
+            (p.manual, p.keep) = (manual, keep);
+            p.target_retained = false;
+            p.uncertain = true;
+            p.video_source = None;
+            assert_eq!(decide(p).is_ok_and(|e| e == Effect::Write), writes);
+        }
         let mut p = policy();
         p.target_retained = false;
         p.video_source = None;

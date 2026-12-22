@@ -44,6 +44,8 @@ pub(crate) struct State {
     pub displays: u64,
     pub screen_wakes: u64,
     pub sleeping: bool,
+    /// Slept, and nothing has shown yet that a screen came on again.
+    pub screen_dark: bool,
     last_wake: Option<Instant>,
 }
 
@@ -76,10 +78,14 @@ impl Events {
                         return false;
                     }
                     s.sleeping = true;
+                    s.screen_dark = true;
                     s.sleeps += 1;
                     s.power += 1;
                 }
                 Event::Wake | Event::InteractiveWake => {
+                    if matches!(event, Event::InteractiveWake) {
+                        s.screen_dark = false;
+                    }
                     // Windows can send both automatic and user-interactive
                     // resume. One physical wake must not restart recovery twice.
                     if !s.sleeping
@@ -107,11 +113,15 @@ impl Events {
                     }
                     s.gaps += 1;
                     s.sleeping = false;
+                    s.screen_dark = true;
                     s.last_wake = Some(now);
                     s.power += 1;
                 }
                 Event::Displays => s.displays += 1,
-                Event::ScreenWake => s.screen_wakes += 1,
+                Event::ScreenWake => {
+                    s.screen_dark = false;
+                    s.screen_wakes += 1;
+                }
             }
             s.generation += 1;
             true
@@ -222,6 +232,23 @@ mod tests {
         assert_eq!(scans.due, Some(now));
         assert_eq!(scans.cause, "screenWake");
         assert!(checks.has_changed().unwrap());
+    }
+    #[test]
+    fn only_a_screen_or_a_user_ends_the_dark_after_sleeping() {
+        for (sleep, end) in [
+            (Event::Sleep, Event::ScreenWake),
+            (Event::Sleep, Event::InteractiveWake),
+            (Event::PollGap, Event::ScreenWake),
+        ] {
+            let events = Events::default();
+            assert!(!events.state().screen_dark);
+            events.emit(sleep);
+            events.emit(Event::Wake);
+            events.emit(Event::Displays);
+            assert!(events.state().screen_dark, "{sleep:?}");
+            events.emit(end);
+            assert!(!events.state().screen_dark, "{end:?}");
+        }
     }
     #[test]
     fn coalescing_keeps_sleep_and_wake_and_gates_before_worker_runs() {

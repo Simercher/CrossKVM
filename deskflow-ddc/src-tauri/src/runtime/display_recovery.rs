@@ -105,8 +105,15 @@ impl Runtime {
         agree_source(local.ok().flatten(), remote.ok().flatten())
     }
 
-    async fn detect_resumed_source(&self, link: &Link, token: Instant) -> Result<String> {
+    /// `own_transaction`: the switch that asks has not commanded anything yet.
+    async fn detect_resumed_source(
+        &self,
+        link: &Link,
+        token: Instant,
+        own_transaction: bool,
+    ) -> Result<String> {
         let power = self.system_events.state().power;
+        let decision = self.switch_protection.picture_decision();
         let source = self.query_display_source(link).await?;
         let mut recovery = self.display_recovery.lock().await;
         ensure!(
@@ -115,6 +122,12 @@ impl Runtime {
         );
         let mut i = self.inner.lock().await;
         ensure!(self.current(link), "共享会话已结束");
+        // A reading taken during a switch says nothing about its outcome.
+        ensure!(
+            self.switch_protection
+                .settle_reading(decision, own_transaction),
+            "正在切换或等待显示器稳定，请稍后重试"
+        );
         i.state.display_device_id = Some(source.clone());
         i.state.display_source = Some(DisplaySource::Ddc {
             device: source.clone(),
@@ -142,7 +155,7 @@ impl Runtime {
             return;
         };
         let _effects = self.effects.lock().await;
-        if !self.system_events.ready() {
+        if !self.system_events.ready() || self.switch_protection.busy() {
             return;
         }
         let s = self.snapshot().await;
@@ -179,7 +192,7 @@ impl Runtime {
         else {
             return;
         };
-        match self.detect_resumed_source(&link, token).await {
+        match self.detect_resumed_source(&link, token, false).await {
             Ok(_) => {
                 self.publish_control(&link, None).await;
                 self.sync_windows_provider_edge(&link, None).await;
@@ -197,7 +210,7 @@ impl Runtime {
     pub(super) async fn prepare_resumed_switch(&self, link: &Link, token: Instant) -> Result<()> {
         // Re-read at command time; the monitor could have auto-selected another
         // input since the background wake scan. No keyboard or DDC writes yet.
-        self.detect_resumed_source(link, token).await?;
+        self.detect_resumed_source(link, token, true).await?;
         Ok(())
     }
 }
@@ -295,8 +308,9 @@ mod tests {
             let ddc = runtime.platform.mac_ddc_helper();
             for (file, script) in [
                 (&hotkey, "#!/bin/sh\necho \"$1\" >> \"$0.calls\"\necho sent\n"),
-                (&ddc, "#!/bin/sh\nif test \"$3\" = get; then test ! -f \"$0.written\" || exit 1; echo 3; exit 0; fi\nif test \"$3\" = set; then echo \"$5\" >> \"$0.written\"; exit 0; fi\nexit 9\n"),
+                (&ddc, "#!/bin/sh\nif test \"$3\" = get; then test -f \"$0.written\" || { echo 3; exit 0; }; echo read >> \"$0.reads\"; test \"$(wc -l < \"$0.reads\")\" -gt UNAVAILABLE || exit 1; echo 1; exit 0; fi\nif test \"$3\" = set; then echo \"$5\" >> \"$0.written\"; exit 0; fi\nexit 9\n"),
             ] {
+                let script = script.replace("UNAVAILABLE", &unavailable.to_string());
                 std::fs::write(file, script).unwrap();
                 std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o700)).unwrap();
             }
@@ -319,11 +333,10 @@ mod tests {
                     } = message
                     {
                         let response = match method.as_str() {
-                            "get-input-source" => match count.fetch_add(1, Ordering::AcqRel) {
-                                0 => json!(source),
-                                read if read <= unavailable => Value::Null,
-                                _ => json!("receiver"),
-                            },
+                            "get-input-source" => {
+                                count.fetch_add(1, Ordering::AcqRel);
+                                json!(source)
+                            }
                             "set-input" => {
                                 assert_eq!(payload, json!("receiver"));
                                 written.fetch_add(1, Ordering::AcqRel);
@@ -387,8 +400,16 @@ mod tests {
             );
             assert_eq!(
                 reads.load(Ordering::Acquire),
-                unavailable + 3,
-                "One read before the switch and two matching reads after it"
+                1,
+                "The peer is asked before the toggle, never to confirm the switch"
+            );
+            assert_eq!(
+                std::fs::read_to_string(ddc.with_extension("reads"))
+                    .unwrap()
+                    .lines()
+                    .count() as u64,
+                unavailable + 2,
+                "Two matching reads by this computer confirm the switch"
             );
             assert!(!runtime.command_pending.load(Ordering::Acquire));
             remote.close();

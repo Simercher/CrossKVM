@@ -27,8 +27,17 @@ impl Runtime {
             let mut i = self.inner.lock().await;
             // The reset below forgets where the picture was. Leave the ended
             // session's cleanup a note that it has to come back.
-            if self.display_return_due(&i.state) {
+            let due = i.state.connected && self.display_return_due(&i.state);
+            if due {
                 self.switch_protection.set_display_unsettled(true);
+            }
+            if self.away(&i.state) {
+                self.switch_protection.set_slept_away();
+            }
+            if i.state.connected && !due {
+                // The monitor can still leave by itself while this computer
+                // sleeps. Only a reading after waking tells.
+                self.switch_protection.set_slept_here(true);
             }
             // A monitor may auto-select a different input while the host sleeps.
             // Signal mode requires user confirmation; DDC uses fresh readback.

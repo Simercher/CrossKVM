@@ -1,6 +1,10 @@
 import type { ActionFailure } from './workspace'
 import { t } from '../i18n'
 import { translateRuntimeMessage } from '../i18n/runtime-messages'
+// Why input and picture came back. A new connection does not make it outdated.
+export const isReturnReason = (message: string) =>
+  /(键鼠|画面)(是否)?已回到键鼠提供端/.test(message)
+
 export function errorGuidance(failure: ActionFailure) {
   const message = failure.message
   const summary =

@@ -5,7 +5,7 @@ import { isEnglish, locale, setLocale, t, toggleLocale } from '../src/i18n'
 import { enMessages } from '../src/i18n/en'
 import { translateRuntimeMessage } from '../src/i18n/runtime-messages'
 import { diagnoseDdcIssue } from '../src/shared/ddc-diagnosis'
-import { errorGuidance } from '../src/shared/error-guidance'
+import { errorGuidance, isReturnReason } from '../src/shared/error-guidance'
 import { stageLabels } from '../src/shared/switch-progress'
 import { transferLabels } from '../src/shared/transfers'
 import { actionLabels } from '../src/shared/workspace'
@@ -135,14 +135,20 @@ describe('i18n', () => {
       'utf8',
     )
     const notices = [...source.matchAll(/^const (\w*RETURN\w*|DISCONNECT_\w+): &str =\s+"(.+)";/gm)]
-    expect(notices).toHaveLength(5)
+    expect(notices).toHaveLength(7)
     setLocale('en')
     for (const [, name, message] of notices) {
       expect(translateRuntimeMessage(message), name).not.toBe(message)
+      expect(isReturnReason(message), name).toBe(true)
       expect(errorGuidance({ action: 'switch', message }).destination, name).toBe(
-        name === 'INPUT_RETURN_UNCONFIRMED' ? 'sharing' : 'display',
+        ['INPUT_RETURN_UNCONFIRMED', 'DISCONNECT_INPUT_RETURNED'].includes(name)
+          ? 'sharing'
+          : 'display',
       )
     }
+    const waiting = source.match(/^const WAITING_FOR_SCREEN: &str =\s+"(.+)";/m)![1]
+    expect(translateRuntimeMessage(waiting)).toContain('no lit screen')
+    expect(isReturnReason('对端连接已断开')).toBe(false)
     setLocale('zh-CN')
   })
 })

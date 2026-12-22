@@ -21,6 +21,8 @@ pub enum Event {
     Ipc(String),
     Exited(String),
     ShortcutPressed(String),
+    /// The emergency return hotkey. The engine has moved the input already.
+    EmergencyReturn,
 }
 pub fn bundled_binary(resources: &Path, directory: &Path) -> Result<PathBuf> {
     crate::bundle::install(resources, directory)
@@ -165,8 +167,17 @@ fn server_config_for_platform(
     {
         text += &format!("\tkeystroke({}) = switchToNextScreen\n", chord(&c.shortcut));
     }
+    // The application has to tell this key from a push through an edge, which
+    // the engine reports with the same line. Broadcasting stays off here; only
+    // its unused target list changes, and the engine logs each change. The
+    // first step makes sure that the second one is always a change.
+    let marker = if c.role == "host" && platform == "darwin" {
+        format!("keyboardBroadcast(off,sb-{client}),keyboardBroadcast(off,sb-{host}:sb-{client}),")
+    } else {
+        String::new()
+    };
     text += &format!(
-        "\tkeystroke({}) = switchToScreen(sb-{host})\n",
+        "\tkeystroke({}) = {marker}switchToScreen(sb-{host})\n",
         chord("control+alt+Escape")
     );
     let (to_host, to_peer) = transfer_shortcuts(platform);
@@ -189,6 +200,21 @@ fn shortcut_marker(line: &str) -> Option<&str> {
         .strip_suffix(":)")?;
     uuid::Uuid::parse_str(host).ok()?;
     Some(host)
+}
+/// The emergency return names both computers, in the engine's own order.
+fn is_emergency_marker(line: &str) -> bool {
+    let ids = line
+        .split_once("DEBUG: ")
+        .and_then(|(_, message)| {
+            message
+                .trim_end()
+                .strip_prefix("keyboard broadcasting off: :sb-")?
+                .strip_suffix(':')
+        })
+        .and_then(|ids| ids.split_once(":sb-"));
+    ids.is_some_and(|(first, second)| {
+        uuid::Uuid::parse_str(first).is_ok() && uuid::Uuid::parse_str(second).is_ok()
+    })
 }
 pub(crate) fn is_input_entry(line: &str) -> bool {
     line.split_once("INFO: ")
@@ -218,11 +244,14 @@ pub(crate) fn is_socket_failure(line: &str) -> bool {
     .iter()
     .any(|message| lower.contains(message))
 }
-fn output_event(line: String, native_shortcut: bool) -> Option<Event> {
+pub(crate) fn output_event(line: String, native_shortcut: bool) -> Option<Event> {
     if native_shortcut {
         if let Some(host) = shortcut_marker(&line) {
             return Some(Event::ShortcutPressed(host.into()));
         }
+    }
+    if is_emergency_marker(&line) {
+        return Some(Event::EmergencyReturn);
     }
     // Never publish/persist verbose key/mouse/clipboard traces. Only the fixed
     // action above leaves the stdout drain, carrying only the provider ID.
@@ -357,6 +386,9 @@ pub fn prepare_with_edges(
     )?;
     let log_level = if provider_shortcut(c, crate::model::platform()) {
         "VERBOSE"
+    } else if c.role == "host" && crate::model::platform() == "darwin" {
+        // For the hotkey markers. Unlike VERBOSE it has no line per input event.
+        "DEBUG"
     } else {
         "INFO"
     };
@@ -1080,6 +1112,7 @@ mod tests {
                     assert!(config.contains(&format!(
                         "keystroke(control+alt+Escape) = switchToScreen(sb-{host})"
                     )));
+                    assert!(!config.contains("keyboardBroadcast"));
                     assert!(!config.contains("keystroke(Shift"));
                 }
             }
@@ -1088,6 +1121,50 @@ mod tests {
             let (host, client) = transfer_shortcuts(platform);
             assert_eq!(transfer_shortcut_variants(platform, host), vec![host]);
             assert_eq!(transfer_shortcut_variants(platform, client), vec![client]);
+        }
+    }
+    #[test]
+    fn a_mac_controller_reports_the_emergency_return_and_still_moves_input_by_itself() {
+        let local = uuid::Uuid::new_v4().to_string();
+        let peer = uuid::Uuid::new_v4().to_string();
+        for (role, marked) in [("host", true), ("client", false)] {
+            let c = Config {
+                role: role.into(),
+                ..Config::default()
+            };
+            let edges = ProviderEdges::default();
+            let config =
+                server_config_for_platform(&c, &local, &peer, false, edges, "darwin").unwrap();
+            let line = config.lines().find(|line| line.contains("Escape")).unwrap();
+            let action = line.split_once(" = ").unwrap().1;
+            if marked {
+                assert_eq!(
+                    action,
+                    format!("keyboardBroadcast(off,sb-{peer}),keyboardBroadcast(off,sb-{local}:sb-{peer}),switchToScreen(sb-{local})")
+                );
+            } else {
+                assert_eq!(action, format!("switchToScreen(sb-{peer})"));
+            }
+        }
+    }
+    #[test]
+    fn only_the_emergency_marker_leaves_the_debug_log() {
+        let (a, b) = (uuid::Uuid::new_v4(), uuid::Uuid::new_v4());
+        let line = |rest: &str| format!("[2026-12-23T10:00:00] DEBUG: {rest}");
+        let marker = line(&format!("keyboard broadcasting off: :sb-{a}:sb-{b}:"));
+        assert!(matches!(
+            output_event(marker, false),
+            Some(Event::EmergencyReturn)
+        ));
+        for other in [
+            // The first step of the key, also the form of the edge lock marker.
+            format!("keyboard broadcasting off: :sb-{a}:"),
+            format!("keyboard broadcasting on: :sb-{a}:sb-{b}:"),
+            "keyboard broadcasting off: :sb-x:sb-y:".into(),
+            format!("keyboard broadcasting off: :sb-{a}:sb-{b}:sb-{b}:"),
+            "event: key down".into(),
+        ] {
+            assert!(output_event(line(&other), false).is_none(), "{other}");
         }
     }
     #[test]

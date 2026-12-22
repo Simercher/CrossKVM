@@ -6,6 +6,7 @@ mod display_only;
 mod display_recovery;
 mod display_return;
 mod display_source;
+mod emergency_return;
 use display_source::DisplaySource;
 pub(crate) use display_source::SourcePrompt;
 mod output_switch;
@@ -14,10 +15,13 @@ pub use output_switch::RestoreRequest as OutputRestoreRequest;
 use progress::{SwitchProgress, SwitchStage};
 mod engine_session;
 mod input_lifecycle;
+mod input_resume;
 #[cfg(target_os = "macos")]
 mod native_edge;
 mod pointer_bridge;
+mod return_notice;
 mod startup;
+pub use return_notice::ReturnNotice;
 mod switch_flow;
 mod switch_protection;
 mod system_control;
@@ -197,6 +201,12 @@ impl Snapshot {
         // Input ownership does not establish the monitor's selected input.
         self.active_device_id = Some(host);
     }
+    /// Whether the shared display was last known to show the other computer.
+    fn shows_peer(&self) -> bool {
+        self.display_device_id
+            .as_ref()
+            .is_some_and(|id| id != &self.device_id)
+    }
     fn control_disconnected(&mut self) {
         if matches!(self.display_source, Some(DisplaySource::Checking)) {
             self.display_source = None;
@@ -334,6 +344,7 @@ pub struct Runtime {
     directory: PathBuf,
     pub updates: watch::Sender<Snapshot>,
     pub(crate) source_reminders: watch::Sender<u64>,
+    return_notice: watch::Sender<Option<ReturnNotice>>,
     dirty: AtomicBool,
     epoch: AtomicU64,
     session_sequence: AtomicU64,
@@ -408,6 +419,7 @@ impl Runtime {
             directory,
             updates,
             source_reminders: watch::channel(0).0,
+            return_notice: watch::channel(None).0,
             dirty: AtomicBool::new(true),
             epoch: AtomicU64::new(0),
             session_sequence: AtomicU64::new(0),
@@ -1013,6 +1025,9 @@ impl Runtime {
                 }
             }
         }
+        if c.role == "host" {
+            self.keep_guarding(epoch, &state.device_id);
+        }
         let this = self.clone();
         let token = cancel.clone();
         let task = tokio::spawn(async move {
@@ -1039,9 +1054,12 @@ impl Runtime {
         self.publish();
         Ok(())
     }
-    pub async fn stop(&self) -> Result<()> {
+    pub async fn stop(self: &Arc<Self>) -> Result<()> {
         self.interrupt_switch_wait();
         let _lifecycle = self.start_stop.lock().await;
+        self.switch_protection.clear_pending_resume();
+        self.switch_protection.take_slept_away();
+        let before = self.snapshot().await;
         self.trace("sharing.stopRequested", json!({})).await;
         self.epoch.fetch_add(1, Ordering::AcqRel);
         let network = self.network.lock().await.take();
@@ -1094,16 +1112,19 @@ impl Runtime {
             }
             result
         };
+        let (return_due, check);
         // Release input capture before potentially slow display restoration.
         let output_restore = self.restore_local_output().await;
         self.platform.close().await;
         {
             let mut i = self.inner.lock().await;
-            // No input-source command is sent by stop(). Preserve its last
-            // known source so the next switch uses the currently visible side.
-            // An interrupted switch stays uncertain until explicit recovery.
+            // The display is brought back below. Until that is confirmed, an
+            // interrupted switch leaves the picture uncertain.
             i.state.control_disconnected();
-            self.switch_protection.set_display_unsettled(false);
+            return_due = self.display_return_due(&before);
+            check =
+                !return_due && self.switch_protection.slept_here() && self.returns_display(&before);
+            self.switch_protection.set_slept_here(false);
             if let Err(error) = self.update_receiver_route(&i.state) {
                 let _ = i.diagnostics.record(
                     "input.receiverRouteFailed",
@@ -1115,6 +1136,18 @@ impl Runtime {
         self.command_pending.store(false, Ordering::Release);
         self.keyboard_pending.store(0, Ordering::Release);
         self.publish();
+        let epoch = self.epoch.load(Ordering::Acquire);
+        if return_due || check {
+            let ended = display_return::Ended {
+                before: &before,
+                away: false,
+                stopping: true,
+                only_if_left: check,
+            };
+            self.return_after_disconnect(epoch, ended).await;
+        } else {
+            self.keep_guarding(epoch, &before.device_id);
+        }
         let errors: Vec<String> = [network_result, engine_result, output_restore]
             .into_iter()
             .filter_map(|r| r.err().map(|e| format!("{e:#}")))
@@ -1301,6 +1334,12 @@ pub fn validate_peer(c: &Config, id: uuid::Uuid, pin: Option<&Pin>, peer: &Ident
     );
     Ok(())
 }
+/// A runtime without any device, for tests outside this module.
+#[cfg(all(test, feature = "desktop"))]
+pub(crate) fn test_runtime(directory: &std::path::Path) -> Arc<Runtime> {
+    pointer_bridge::tests::fixture(directory, "host")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,4 +1,10 @@
+use super::display_return::Followed;
 use super::*;
+
+fn local_input_reply(s: &Snapshot, value: u16) -> Value {
+    json!({"monitor":s.config.display_id,"value":value,"inputProtocol":s.config.input_protocol(),
+        "commandAccepted":true,"pictureVerified":false})
+}
 
 impl Runtime {
     pub(super) async fn read_display_source(&self, peer_id: &str) -> Result<Option<String>> {
@@ -21,6 +27,32 @@ impl Runtime {
         }))
     }
     pub(super) async fn write_local_input(&self, target: &str) -> Result<Value> {
+        let (s, value) = self.local_input_command(target).await?;
+        self.platform
+            .input_with_protocol(&s.config.display_id, value, s.config.input_protocol())
+            .await?;
+        Ok(local_input_reply(&s, value))
+    }
+    /// The same command, over by `limit` and ended when `cancel` fires.
+    pub(super) async fn write_local_input_until(
+        &self,
+        target: &str,
+        limit: tokio::time::Instant,
+        cancel: &CancellationToken,
+    ) -> Result<Value> {
+        let (s, value) = self.local_input_command(target).await?;
+        self.platform
+            .input_until(
+                &s.config.display_id,
+                value,
+                s.config.input_protocol(),
+                limit,
+                cancel,
+            )
+            .await?;
+        Ok(local_input_reply(&s, value))
+    }
+    async fn local_input_command(&self, target: &str) -> Result<(Snapshot, u16)> {
         let s = self.snapshot().await;
         let value = if target == s.device_id {
             s.config.local_input.context("未设置本机输入源")?
@@ -32,13 +64,7 @@ impl Runtime {
             json!({"target":target,"monitor":s.config.display_id,"value":value,"inputProtocol":s.config.input_protocol()}),
         )
         .await;
-        self.platform
-            .input_with_protocol(&s.config.display_id, value, s.config.input_protocol())
-            .await?;
-        Ok(
-            json!({"monitor":s.config.display_id,"value":value,"inputProtocol":s.config.input_protocol(),
-            "commandAccepted":true,"pictureVerified":false}),
-        )
+        Ok((s, value))
     }
     async fn send_display_input(&self, link: &Link, source: &str, target: &str) -> Result<Value> {
         let s = self.snapshot().await;
@@ -186,9 +212,24 @@ impl Runtime {
         {
             return;
         }
+        // The emergency return has already moved input away from this one.
+        if change.to == peer.id && self.switch_protection.precedes_emergency(received) {
+            return;
+        }
         if s.active_device_id.as_ref() == Some(&change.to) {
             // A queued edge can complete the requested move before its injected
             // hotkey is processed. Still acknowledge the real engine transition.
+            let _ = self.completed.send(Completed {
+                session: link.id,
+                to: change.to,
+                error: None,
+                position: change.position,
+            });
+            return;
+        }
+        let emergency = self.switch_protection.emergency();
+        if emergency && change.to == s.device_id {
+            self.inner.lock().await.state.active_device_id = Some(change.to.clone());
             let _ = self.completed.send(Completed {
                 session: link.id,
                 to: change.to,
@@ -223,23 +264,18 @@ impl Runtime {
             Duration::ZERO
         };
         let protected = self.switch_protection.blocks_edge(received, dwell);
-        let s = if s.display_status == "uncertain" && !protected && !explicit && !lands {
-            self.refresh_unknown_source(link).await;
-            self.snapshot().await
-        } else {
-            s
-        };
         let result: Result<crate::switching::Effect> = async {
             let destination = self
                 .switch_protection
                 .target()
                 .or_else(|| s.display_device_id.clone());
-            if protected
-                && !explicit
-                && !lands
-                && (!(manual || keep_mode(&s))
-                    || s.display_status == "uncertain"
-                    || destination.as_ref() != Some(&change.to))
+            if emergency
+                || (protected
+                    && !explicit
+                    && !lands
+                    && (!(manual || keep_mode(&s))
+                        || s.display_status == "uncertain"
+                        || destination.as_ref() != Some(&change.to)))
             {
                 suppressed = true;
                 bail!("正在等待显示器稳定，已忽略本次边缘切源");
@@ -256,7 +292,7 @@ impl Runtime {
                     target_retained: retained,
                     video_source: s.display_device_id.as_deref(),
                     target: &change.to,
-                    uncertain: s.display_status == "uncertain",
+                    uncertain: s.display_status == "uncertain" || self.picture_unknown(&s),
                 })?
             };
             match effect {
@@ -280,7 +316,17 @@ impl Runtime {
             Ok(effect)
         }
         .await;
-        if !self.current(link) || link.input_generation.load(Ordering::Acquire) != generation {
+        let input_lost = || link.input_generation.load(Ordering::Acquire) != generation;
+        if input_lost() && self.current(link) && protection.is_some() {
+            // Losing only the input connection does not stop the display.
+            if change.to == peer.id {
+                self.switch_protection.set_pending_resume(link.id);
+            }
+            drop(effects);
+            self.follow_edge(protection, link, change.to).await;
+            return;
+        }
+        if !self.current(link) || input_lost() {
             drop(protection);
             if self.current(link) && !self.command_pending.load(Ordering::Acquire) {
                 self.inner.lock().await.state.switching = self.switch_protection.busy();
@@ -288,6 +334,10 @@ impl Runtime {
             }
             return;
         }
+        // The picture already belongs where the user went.
+        let shown = !explicit
+            && matches!(result, Ok(crate::switching::Effect::None))
+            && !self.switch_protection.busy();
         let error = result.err().map(|e| e.to_string());
         let active = if error.is_some() {
             match self.inject_wait(link, &change.from).await {
@@ -304,10 +354,18 @@ impl Runtime {
         };
         {
             let mut i = self.inner.lock().await;
-            if !self.current(link) || link.input_generation.load(Ordering::Acquire) != generation {
+            if !self.current(link) || (input_lost() && protection.is_none()) {
                 return;
             }
-            i.state.active_device_id = active;
+            if !input_lost() {
+                i.state.active_device_id = active;
+                if error.is_none() {
+                    // The user has decided where the input belongs.
+                    self.switch_protection.clear_pending_resume();
+                }
+            } else if change.to == peer.id {
+                self.switch_protection.set_pending_resume(link.id);
+            }
             i.state.switching = protection.is_some() || self.switch_protection.settling();
         }
         if let Some(error) = &error {
@@ -327,33 +385,41 @@ impl Runtime {
             error: error.clone(),
             position: change.position,
         });
-        drop(effects);
-        if let Some(permit) = protection {
-            permit.settling();
-            let this = self.clone();
-            let context = link.clone();
-            let settling = async move {
-                match this
-                    .follow_display(permit, &context, &change.to, generation)
-                    .await
-                {
-                    Ok(None) => {
-                        this.log("success", "显示器输入指令已发送，请以实际画面为准")
-                            .await
-                    }
-                    Ok(Some(notice)) => this.log("error", &notice).await,
-                    // Stopping or sleeping reports itself.
-                    Err(_) => {}
-                }
-            };
-            if self.switch_protection.waits_for_display() {
-                // The observer must continue consuming and reconciling input
-                // transitions instead of filling its queue during settling.
-                tokio::spawn(settling);
-            } else {
-                settling.await;
-            }
+        if shown {
+            self.switch_protection.decide_picture();
+            self.keep_guarding(link.epoch, &change.to);
         }
+        drop(effects);
+        self.follow_edge(protection, link, change.to).await;
+    }
+    /// Lets the display follow an edge crossing without holding up the observer.
+    async fn follow_edge(
+        self: &Arc<Self>,
+        protection: Option<switch_protection::Permit>,
+        link: &Arc<Link>,
+        target: String,
+    ) {
+        let Some(permit) = protection else { return };
+        permit.settling();
+        let (this, link) = (self.clone(), link.clone());
+        let settling = async move {
+            // Everything else has already been reported.
+            if let Ok(Followed::Done) = this.follow_display(permit, &link, &target).await {
+                this.log("success", "显示器输入指令已发送，请以实际画面为准")
+                    .await;
+            }
+        };
+        if self.switch_protection.waits_for_display() {
+            // The observer must continue consuming and reconciling input
+            // transitions instead of filling its queue during settling.
+            tokio::spawn(settling);
+        } else {
+            settling.await;
+        }
+    }
+    /// A display command was sent, but nobody knows what came of it.
+    fn picture_unknown(&self, s: &Snapshot) -> bool {
+        s.display_device_id.is_none() && self.switch_protection.display_unsettled()
     }
     pub(super) async fn inject_wait(&self, link: &Link, target: &str) -> Result<()> {
         ensure!(self.current(link), "共享会话已结束");
@@ -405,7 +471,16 @@ impl Runtime {
         ensure!(self.current(link), "共享会话已结束");
         let s = self.snapshot().await;
         ensure!(
-            s.engine == "ready" && (!s.switching || self.switch_protection.settling()),
+            !self.switch_protection.emergency() || target == s.device_id,
+            "正在返回键鼠提供端，请稍后重试"
+        );
+        // Bringing the display back needs no input connection when the input is
+        // already here.
+        let here = self.command_pending.load(Ordering::Acquire)
+            && target == s.device_id
+            && s.active_device_id.as_ref() == Some(&target);
+        ensure!(
+            here || s.engine == "ready" && (!s.switching || self.switch_protection.settling()),
             "键鼠尚未就绪或正在切换"
         );
         ensure!(
@@ -476,6 +551,7 @@ impl Runtime {
         let result=async {
             if self.command_pending.load(Ordering::Acquire) { self.disable_primary_route()?; }
             let mut completed=self.completed.subscribe();
+            ensure!(!self.switch_protection.emergency() || target == s.device_id, "正在返回键鼠提供端，请稍后重试");
             ensure!(self.current(link),"共享会话已结束");
             let mut edge_retry: Option<(Point, Point, (i32, i32), String)> = None;
             if native_edge {
@@ -567,7 +643,11 @@ impl Runtime {
         self.keyboard_pending
             .compare_exchange(link.id, 0, Ordering::AcqRel, Ordering::Acquire)
             .ok();
-        let diagnostics = if result.is_err() && self.current(link) && platform() == "darwin" {
+        let diagnostics = if result.is_err()
+            && self.current(link)
+            && platform() == "darwin"
+            && !self.switch_protection.emergency()
+        {
             match tokio::time::timeout(Duration::from_secs(1), self.platform.input_diagnostics())
                 .await
             {
@@ -614,32 +694,26 @@ impl Runtime {
         let protection = self.switch_protection.enter(target.as_deref())?;
         ensure!(self.current(link), "共享会话已结束");
         let recovery = self.display_recovery.lock().await.pending();
-        if let Some(token) = recovery {
+        // Only a toggle needs to know the picture, to find its direction. Even
+        // that goes without it after a command that could not be confirmed.
+        let unconfirmed = |s: &Snapshot| s.display_status == "uncertain" || self.picture_unknown(s);
+        let s = self.snapshot().await;
+        if let Some(token) = recovery.filter(|_| target.is_none() && !unconfirmed(&s)) {
             let _effects = self.effects.lock().await;
             self.prepare_resumed_switch(link, token).await?;
         }
-        let mut s = self.snapshot().await;
-        if s.display_status == "uncertain" {
-            // Recover routing before resolving a toggle, without changing its
-            // direction based on keyboard ownership or a pre-failure cache.
-            let source = self
-                .query_display_source(link)
-                .await
-                .context("画面来源尚未恢复，请稍后重试或使用显示器实体按键恢复")?;
-            let mut i = self.inner.lock().await;
-            ensure!(self.current(link), "共享会话已结束");
-            i.state.display_source = Some(DisplaySource::Ddc {
-                device: source.clone(),
-            });
-            i.state.display_device_id = Some(source);
-            i.state.display_status = "commanded".into();
-            s = i.state.clone();
-        }
-        // Resolve toggles at the provider using the last picture command,
-        // except after resume, when a fresh DDC observation is required above.
+        let s = self.snapshot().await;
+        let unconfirmed = unconfirmed(&s);
+        let toggled_from = if unconfirmed {
+            &s.active_device_id
+        } else {
+            &s.display_device_id
+        };
+        // Resolve toggles at the provider using the last picture command. With
+        // an unconfirmed picture the input shows where the user is.
         let target = match target {
             Some(target) => target,
-            None if s.display_device_id.as_ref() == Some(&s.device_id) => {
+            None if toggled_from.as_ref() == Some(&s.device_id) => {
                 s.peer.as_ref().context("对端未连接")?.id.clone()
             }
             None => s.device_id.clone(),
@@ -647,13 +721,12 @@ impl Runtime {
         protection.target(&target);
         self.trace("switch.command", json!({"target":target,"active":s.active_device_id,"display":s.display_device_id,"session":link.id})).await;
         ensure!(
-            s.display_status != "uncertain",
-            "画面状态不确定，请手动恢复提供端画面后重新开始共享"
-        );
-        ensure!(
-            s.display_device_id.is_some(),
+            unconfirmed || recovery.is_some() || s.display_device_id.is_some(),
             "尚未确定外接屏的画面来源"
         );
+        if target == s.device_id {
+            self.switch_protection.clear_pending_resume();
+        }
         let generation = link.input_generation.load(Ordering::Acquire);
         // An inactive input may not appear in the target's display enumeration.
         // Send the chosen target through the current source instead of vetoing
@@ -677,15 +750,28 @@ impl Runtime {
         .await;
         // From here on a further transition is no longer the requested one.
         self.command_pending.store(false, Ordering::Release);
+        let input_lost =
+            self.current(link) && link.input_generation.load(Ordering::Acquire) != generation;
+        let emergency = self.switch_protection.emergency() && target != s.device_id;
+        let mut superseded = false;
         let result = match result {
-            Ok(()) => match self
-                .follow_display(protection, link, &target, generation)
-                .await
-            {
-                Ok(None) => Ok(()),
-                Ok(Some(notice)) => Err(anyhow::anyhow!(notice)),
-                Err(error) => Err(error),
-            },
+            Err(_) if emergency => {
+                // The user went back to the controller instead.
+                drop(protection);
+                superseded = true;
+                Ok(())
+            }
+            result if result.is_ok() || input_lost => {
+                match self.follow_display(protection, link, &target).await {
+                    Ok(Followed::Done) => Ok(()),
+                    Ok(Followed::Elsewhere(notice)) => Err(return_notice::Reported(notice).into()),
+                    Ok(Followed::Superseded) => {
+                        superseded = true;
+                        Ok(())
+                    }
+                    Err(error) => Err(error),
+                }
+            }
             Err(error) => {
                 if self.current(link) {
                     {
@@ -698,6 +784,7 @@ impl Runtime {
                 }
                 Err(error)
             }
+            Ok(()) => Ok(()),
         };
         if let Some(token) = recovery {
             // The picture is known again, so the next switch can rely on it.
@@ -707,7 +794,7 @@ impl Runtime {
         }
         if self.current(link) {
             let restore_owner = Some(target.as_str())
-                .filter(|target| result.is_ok() && *target != s.device_id.as_str());
+                .filter(|target| result.is_ok() && !superseded && *target != s.device_id.as_str());
             self.sync_windows_provider_edge(link, restore_owner).await;
         }
         result
@@ -786,6 +873,7 @@ impl Runtime {
             "peer"
         };
         let protection = self.switch_protection.enter(Some(label))?;
+        self.switch_protection.decide_picture();
         let target = {
             let mut i = self.inner.lock().await;
             let target = if Some(value) == s.config.local_input {

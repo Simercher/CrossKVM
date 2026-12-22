@@ -7,6 +7,7 @@ import {
   switchDisplayMethodAndReconnect,
   type SwitchDisplayMethodResult,
 } from '../shared/display-guidance'
+import { isReturnReason } from '../shared/error-guidance'
 import { t } from '../i18n'
 
 export function previewSnapshot(): Snapshot {
@@ -81,7 +82,8 @@ export function useBridge() {
   // Auto-dismiss stale disconnect/runtime errors once the connection and engine recover.
   useEffect(() => {
     const isReady = state.connected && state.engine === 'ready'
-    if (isReady && !wasReadyRef.current) {
+    const lastError = stateRef.current.lastError
+    if (isReady && !wasReadyRef.current && !(lastError && isReturnReason(lastError))) {
       dismissFailure()
     }
     wasReadyRef.current = isReady

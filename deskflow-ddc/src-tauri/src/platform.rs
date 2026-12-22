@@ -4,7 +4,7 @@ use anyhow::{bail, ensure, Context, Result};
 use serde_json::Value;
 use std::{path::PathBuf, process::Stdio, time::Duration};
 use tokio::{
-    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
     process::{Child, ChildStdin, ChildStdout, Command},
     sync::Mutex,
 };
@@ -14,6 +14,9 @@ pub struct Platform {
     #[cfg(all(test, target_os = "macos"))]
     return_samples: std::sync::Mutex<std::collections::VecDeque<Option<crate::pointer::Point>>>,
 }
+/// How long to wait for an ended tool to disappear.
+const KILL_WAIT: Duration = Duration::from_secs(1);
+
 struct WindowsHelper {
     child: Child,
     input: ChildStdin,
@@ -55,6 +58,57 @@ impl Platform {
         );
         ensure!(output.stdout.len() <= 1024 * 1024, "原生返回数据过大");
         Ok(String::from_utf8(output.stdout)?.trim().into())
+    }
+    /// Runs a tool that changes something. When `limit` passes or `cancel` fires
+    /// the tool is ended first, so its effect cannot arrive after a newer one.
+    pub async fn run_until(
+        &self,
+        file: PathBuf,
+        args: &[String],
+        limit: tokio::time::Instant,
+        cancel: &tokio_util::sync::CancellationToken,
+    ) -> Result<String> {
+        let tool = file
+            .file_name()
+            .unwrap_or(file.as_os_str())
+            .to_string_lossy();
+        let invocation = format!("{tool} {}", args.join(" ")).trim().to_owned();
+        let mut cmd = Command::new(file);
+        cmd.args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true);
+        #[cfg(windows)]
+        cmd.creation_flags(0x08000000);
+        let mut child = cmd
+            .spawn()
+            .map_err(|error| anyhow::anyhow!("无法启动原生工具：{invocation}；{error}"))?;
+        let mut stdout = child.stdout.take().context("无原生输出通道")?;
+        let mut stderr = child.stderr.take().context("无原生输出通道")?;
+        let (mut out, mut err) = (vec![], vec![]);
+        let finished = async {
+            tokio::try_join!(stdout.read_to_end(&mut out), stderr.read_to_end(&mut err))?;
+            child.wait().await
+        };
+        let status = tokio::select! {
+            biased;
+            _ = cancel.cancelled() => None,
+            result = tokio::time::timeout_at(limit, finished) => result.ok(),
+        };
+        let Some(status) = status else {
+            let _ = child.start_kill();
+            let _ = tokio::time::timeout(KILL_WAIT, child.wait()).await;
+            bail!("原生调用超时或已取消：{invocation}");
+        };
+        let status = status?;
+        ensure!(
+            status.success(),
+            "原生调用失败：{invocation}；退出状态={status}；stderr={}；stdout={}",
+            native_output_detail(&err),
+            native_output_detail(&out),
+        );
+        Ok(String::from_utf8(out)?.trim().into())
     }
     async fn win(&self, action: &str, payload: Value) -> Result<Value> {
         let mut guard = self.windows.lock().await;
@@ -335,6 +389,50 @@ impl Platform {
             .await?;
         }
         Ok(())
+    }
+    /// Like `input_with_protocol`, but over by `limit` and when cancelled.
+    pub async fn input_until(
+        &self,
+        id: &str,
+        value: u16,
+        protocol: crate::ddc::InputProtocol,
+        limit: tokio::time::Instant,
+        cancel: &tokio_util::sync::CancellationToken,
+    ) -> Result<()> {
+        if platform() != "darwin" {
+            return tokio::time::timeout_at(limit, self.input_with_protocol(id, value, protocol))
+                .await
+                .context("输入源写入超时")?;
+        }
+        ensure!(
+            !id.is_empty() && !id.contains(['\n', '\r', '\0']),
+            "显示器标识无效"
+        );
+        self.run_until(
+            self.mac_ddc_helper(),
+            &[
+                "display".into(),
+                id.into(),
+                "set".into(),
+                protocol.command().into(),
+                value.to_string(),
+            ],
+            limit,
+            cancel,
+        )
+        .await
+        .map(|_| ())
+    }
+    /// Whether a screen is really on. A Mac that wakes in the background keeps
+    /// its screens dark.
+    pub(crate) fn screen_lit(&self) -> bool {
+        #[cfg(test)]
+        let lit = !self.resources.join("screens-dark").exists();
+        #[cfg(all(target_os = "macos", not(test)))]
+        let lit = crate::pointer::mac::screen_lit();
+        #[cfg(all(not(target_os = "macos"), not(test)))]
+        let lit = true;
+        lit
     }
     pub async fn current_input(&self, id: &str) -> Result<Option<u16>> {
         self.current_input_with_protocol(id, crate::ddc::InputProtocol::Standard)

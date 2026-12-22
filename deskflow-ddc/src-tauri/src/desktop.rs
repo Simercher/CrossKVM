@@ -201,7 +201,7 @@ async fn act(
     let result = dispatch(&app, &runtime, action).await;
     if let Err(e) = &result {
         if !runtime.snapshot().await.emergency_stopping {
-            runtime.log("error", &format!("{e:#}")).await;
+            runtime.log_failure("", e).await;
         }
     }
     result.map_err(|e| format!("{e:#}"))
@@ -446,13 +446,15 @@ impl TrayControls {
             .confirm_source
             .set_enabled(idle && state.can_confirm_signal_source());
         let display_only = state.config.mode == crate::model::OperationMode::DisplayOnly;
-        let can_switch = idle
+        let signal = state.config.display_method == crate::model::DisplayMethod::Signal;
+        let switchable = idle
             && state.running
             && !state.switching
             && (display_only
-                || (state.connected
-                    && state.engine == "ready"
-                    && state.display_status != "uncertain"));
+                || state.connected && !(signal && state.display_status == "uncertain"));
+        let can_switch = switchable && (display_only || state.engine == "ready");
+        // The display can come home while only the input connection is gone.
+        let can_return = can_switch || switchable && state.config.role == "host" && !signal;
         let _ = self.stop.set_text(if display_only {
             pick("停用显示器切换", "Disable Display Switching")
         } else {
@@ -468,7 +470,7 @@ impl TrayControls {
         } else {
             pick("切换到另一台", "Switch to Other Computer")
         });
-        let _ = self.local.set_enabled(can_switch);
+        let _ = self.local.set_enabled(can_return);
         let _ = self.peer.set_enabled(can_switch);
         // Stopping interrupts settling; keep it reachable while a switch owns
         // the action lock instead of disabling every tray operation together.
@@ -560,7 +562,7 @@ fn handle_menu(app: &tauri::AppHandle, id: &str) {
                 // A quit may have started while this action was queued.
                 if !app.state::<ExitState>().requested() {
                     if let Err(e) = dispatch(&app, &runtime, action).await {
-                        runtime.log("error", &format!("托盘操作失败：{e}")).await;
+                        runtime.log_failure("托盘操作失败：", &e).await;
                         if runtime.snapshot().await.can_confirm_signal_source() {
                             display_source::open(&app);
                         } else {
@@ -687,7 +689,7 @@ fn sync_shortcuts(app: tauri::AppHandle, runtime: Arc<Runtime>) {
                                 rt.trace("shortcut.pressed", json!({"backend":"system","active":s.active_device_id,"role":s.config.role,"eligible":eligible})).await;
                                 if eligible && rt.ensure_switch_available_at(received).is_ok() {
                                     if let Err(e) = rt.toggle().await {
-                                        rt.log("error", &e.to_string()).await;
+                                        rt.log_failure("", &e).await;
                                     }
                                 }
                             });
@@ -897,16 +899,9 @@ pub fn run() {
                 .menu(&menu)
                 .show_menu_on_left_click(cfg!(target_os = "linux"))
                 .on_tray_icon_event(|tray, event| {
-                    if matches!(
-                        event,
-                        tauri::tray::TrayIconEvent::Click {
-                            button: tauri::tray::MouseButton::Left,
-                            button_state: tauri::tray::MouseButtonState::Up,
-                            ..
-                        }
-                    ) {
-                        show(tray.app_handle());
-                    }
+                    let app = tray.app_handle();
+                    let runtime = app.try_state::<Arc<Runtime>>();
+                    tray_event(&event, runtime.as_ref().map(|r| &***r), || show(app));
                 })
                 .build(app);
             let has_tray = tray.is_ok();
@@ -994,9 +989,55 @@ pub fn run() {
         _ => {}
     });
 }
+/// A left click on the icon or its text opens the window, which explains the
+/// return notice, so the notice has done its work.
+fn tray_event(event: &tauri::tray::TrayIconEvent, runtime: Option<&Runtime>, open: impl FnOnce()) {
+    use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
+    if !matches!(
+        event,
+        TrayIconEvent::Click {
+            button: MouseButton::Left,
+            button_state: MouseButtonState::Up,
+            ..
+        }
+    ) {
+        return;
+    }
+    if let Some(runtime) = runtime {
+        runtime.dismiss_return_notice();
+    }
+    open();
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn only_a_left_click_dismisses_the_return_notice_and_opens_the_window() {
+        use crate::runtime::ReturnNotice;
+        use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
+        let directory = tempfile::tempdir().unwrap();
+        let runtime = crate::runtime::test_runtime(directory.path());
+        runtime.show_return_notice(ReturnNotice::CheckInput);
+        for (button, button_state, acts) in [
+            (MouseButton::Right, MouseButtonState::Up, false),
+            (MouseButton::Left, MouseButtonState::Down, false),
+            (MouseButton::Left, MouseButtonState::Up, true),
+        ] {
+            let click = TrayIconEvent::Click {
+                id: "main-tray".into(),
+                position: Default::default(),
+                rect: Default::default(),
+                button,
+                button_state,
+            };
+            let mut opened = false;
+            tray_event(&click, Some(&runtime), || opened = true);
+            assert_eq!(opened, acts);
+            let left = (!acts).then_some(ReturnNotice::CheckInput);
+            assert_eq!(runtime.current_return_notice(), left);
+        }
+    }
     #[test]
     fn repeated_exit_requests_cannot_bypass_engine_cleanup() {
         let state = ExitState::default();

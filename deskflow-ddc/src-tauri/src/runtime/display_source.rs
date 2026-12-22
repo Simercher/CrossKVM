@@ -192,6 +192,7 @@ impl Runtime {
             i.state.display_source = Some(DisplaySource::Checking);
         }
         self.publish_control(link, None).await;
+        let decision = self.switch_protection.picture_decision();
         let result = tokio::select! {
             biased;
             _ = link.session.closed.cancelled() => bail!("共享会话已结束"),
@@ -206,6 +207,7 @@ impl Runtime {
                     i.state.display_device_id = Some(device.clone());
                     // Retain the existing status on the wire for older peers.
                     i.state.display_status = "commanded".into();
+                    self.switch_protection.settle_reading(decision, false);
                     i.state.display_source = Some(DisplaySource::Ddc {
                         device: device.clone(),
                     });

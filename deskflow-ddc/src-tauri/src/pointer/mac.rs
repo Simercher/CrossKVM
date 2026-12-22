@@ -36,6 +36,10 @@ unsafe extern "C" {
     #[cfg(not(test))]
     fn CGEventSetIntegerValueField(event: *mut c_void, field: u32, value: i64);
     #[cfg(not(test))]
+    fn CGGetOnlineDisplayList(limit: u32, displays: *mut u32, count: *mut u32) -> i32;
+    #[cfg(not(test))]
+    fn CGDisplayIsAsleep(display: u32) -> u32; // boolean_t, not C _Bool
+    #[cfg(not(test))]
     fn CGEventPost(tap: u32, event: *mut c_void);
 }
 #[link(name = "CoreFoundation", kind = "framework")]
@@ -46,6 +50,21 @@ unsafe extern "C" {
 #[link(name = "ApplicationServices", kind = "framework")]
 unsafe extern "C" {
     fn AXIsProcessTrusted() -> u8; // Carbon Boolean
+}
+
+/// Whether any connected screen is on.
+#[cfg(not(test))]
+pub fn screen_lit() -> bool {
+    const LIMIT: u32 = 16;
+    let mut displays = [0; LIMIT as usize];
+    let mut count = 0;
+    // SAFETY: the buffer holds LIMIT entries and both pointers outlive the call.
+    let status = unsafe { CGGetOnlineDisplayList(LIMIT, displays.as_mut_ptr(), &mut count) };
+    status == 0
+        && displays[..count.min(LIMIT) as usize]
+            .iter()
+            // SAFETY: takes a display id by value; unknown ids are allowed.
+            .any(|display| unsafe { CGDisplayIsAsleep(*display) } == 0)
 }
 
 pub fn cursor() -> Result<Point> {

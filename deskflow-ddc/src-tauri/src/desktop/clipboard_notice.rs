@@ -2,6 +2,7 @@ use super::*;
 use crate::runtime::{ClipboardNotice, ClipboardNoticeKind};
 
 pub(super) fn start(app: tauri::AppHandle, runtime: Arc<Runtime>) {
+    refresh_on_return_notice(app.clone(), runtime.clone());
     let mut rx = runtime.clipboard.subscribe_notice();
     tauri::async_runtime::spawn(async move {
         let mut generation: u64 = 0;
@@ -52,6 +53,21 @@ pub(super) fn start(app: tauri::AppHandle, runtime: Arc<Runtime>) {
                     });
                 }
             }
+        }
+    });
+}
+
+/// The return notice shares this place. It waits behind a clipboard notice.
+fn refresh_on_return_notice(app: tauri::AppHandle, runtime: Arc<Runtime>) {
+    let mut rx = runtime.subscribe_return_notice();
+    tauri::async_runtime::spawn(async move {
+        loop {
+            tokio::select! {
+                biased;
+                _ = runtime.shutdown.cancelled() => break,
+                changed = rx.changed() => if changed.is_err() { break },
+            }
+            refresh_locale(&app, &runtime);
         }
     });
 }
@@ -119,26 +135,40 @@ pub(super) fn tooltip_suffix(runtime: &Runtime) -> Option<String> {
     })
 }
 
+#[cfg(any(target_os = "macos", test))]
+fn tray_title(
+    notice: Option<&ClipboardNotice>,
+    returned: Option<crate::runtime::ReturnNotice>,
+) -> Option<String> {
+    let Some(n) = notice else {
+        return returned.map(|returned| format!(" {}", returned.label()));
+    };
+    let en = crate::i18n::is_en();
+    Some(match n.kind {
+        ClipboardNoticeKind::Syncing => match n.percent {
+            Some(pct) if pct > 0 => {
+                if en {
+                    format!(" Syncing {pct}%")
+                } else {
+                    format!(" 同步中 {pct}%")
+                }
+            }
+            _ => if en { " Syncing…" } else { " 同步中…" }.into(),
+        },
+        ClipboardNoticeKind::Ready => if en { " Ready" } else { " 可粘贴" }.into(),
+        ClipboardNoticeKind::TooLarge => if en { " >100MB" } else { " 超过100MB" }.into(),
+        ClipboardNoticeKind::Failed => if en { " Failed" } else { " 同步失败" }.into(),
+    })
+}
+
 fn apply_notice(app: &tauri::AppHandle, notice: Option<&ClipboardNotice>) {
     #[cfg(target_os = "macos")]
     {
         if let Some(tray) = app.tray_by_id("main-tray") {
-            let en = crate::i18n::is_en();
-            let title = notice.map(|n| match n.kind {
-                ClipboardNoticeKind::Syncing => match n.percent {
-                    Some(pct) if pct > 0 => {
-                        if en {
-                            format!(" Syncing {pct}%")
-                        } else {
-                            format!(" 同步中 {pct}%")
-                        }
-                    }
-                    _ => if en { " Syncing…" } else { " 同步中…" }.into(),
-                },
-                ClipboardNoticeKind::Ready => if en { " Ready" } else { " 可粘贴" }.into(),
-                ClipboardNoticeKind::TooLarge => if en { " >100MB" } else { " 超过100MB" }.into(),
-                ClipboardNoticeKind::Failed => if en { " Failed" } else { " 同步失败" }.into(),
-            });
+            let returned = app
+                .try_state::<Arc<Runtime>>()
+                .and_then(|runtime| runtime.current_return_notice());
+            let title = tray_title(notice, returned);
             let _ = tray.set_title(title.as_deref());
         }
     }
@@ -157,6 +187,11 @@ fn apply_notice(app: &tauri::AppHandle, notice: Option<&ClipboardNotice>) {
 }
 
 fn hide_platform(app: &tauri::AppHandle) {
+    #[cfg(target_os = "macos")]
+    if let Some(tray) = app.tray_by_id("main-tray") {
+        let _ = tray.set_title(None::<&str>);
+    }
+    #[cfg(not(target_os = "macos"))]
     apply_notice(app, None);
 }
 
@@ -499,5 +534,26 @@ mod tests {
         let ready_text = format_hud_text(&ready);
         assert!(ready_text.contains('…'));
         assert!(ready_text.ends_with("已就绪，可粘贴"));
+    }
+
+    #[test]
+    fn a_return_notice_comes_back_after_a_clipboard_notice() {
+        let ready = ClipboardNotice {
+            kind: ClipboardNoticeKind::Ready,
+            label: "report.pdf".into(),
+            bytes: 1024,
+            percent: None,
+            message: String::new(),
+        };
+        let returned = Some(crate::runtime::ReturnNotice::CheckInput);
+        assert_eq!(
+            tray_title(Some(&ready), returned).as_deref(),
+            Some(" 可粘贴")
+        );
+        assert_eq!(
+            tray_title(None, returned).as_deref(),
+            Some(" 请检查显示器输入源")
+        );
+        assert_eq!(tray_title(None, None), None);
     }
 }

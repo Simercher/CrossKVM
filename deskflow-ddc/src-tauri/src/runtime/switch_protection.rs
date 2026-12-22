@@ -13,6 +13,8 @@ pub(super) struct Timing {
     pub(super) stagger: Duration,
     /// How long an unanswered display command can still run on the peer.
     pub(super) peer_write: Duration,
+    /// How long a dark screen may hold up a return before the log says so.
+    pub(super) dark_wait: Duration,
 }
 
 pub(super) struct Protection {
@@ -33,6 +35,20 @@ struct ProtectionState {
     display_unsettled: bool,
     /// The session whose disconnect was already answered by a return.
     returned_session: Option<u64>,
+    /// Counts decisions about where the picture belongs, so late work can tell
+    /// that a newer one was made. A transaction that ends without a display
+    /// command decides nothing.
+    decision: u64,
+    /// The session in which input has to go back to the peer by itself.
+    pending_resume: Option<u64>,
+    /// An emergency return is running. Nothing may leave the controller.
+    emergency: bool,
+    emergency_since: Option<Instant>,
+    /// Input or picture was on the peer when this computer went to sleep.
+    slept_away: bool,
+    /// The picture was on this computer when it went to sleep. Decides what a
+    /// monitor that cannot be read after waking means: nothing has changed.
+    slept_here: bool,
     peer_writes: Vec<PeerWrite>,
     peer_write_sequence: u64,
 }
@@ -74,6 +90,7 @@ impl Default for Protection {
                 attempt: Duration::from_secs(4),
                 stagger: Duration::from_millis(250),
                 peer_write: Duration::from_secs(10),
+                dark_wait: Duration::from_secs(60),
             },
         }
     }
@@ -81,7 +98,31 @@ impl Default for Protection {
 
 impl Protection {
     pub(super) fn enter(&self, target: Option<&str>) -> Result<Permit> {
-        let mut state = self.state.lock().unwrap();
+        ensure!(!self.emergency(), "正在返回键鼠提供端，请稍后重试");
+        self.enter_return(target)
+    }
+
+    /// Admission for returns, which an emergency return must not keep out.
+    pub(super) fn enter_return(&self, target: Option<&str>) -> Result<Permit> {
+        self.admit(self.state.lock().unwrap(), target)
+    }
+
+    /// Admission for late work that only applies while nothing newer decided
+    /// about the picture.
+    pub(super) fn enter_if(&self, decision: u64, target: &str) -> Result<Permit> {
+        let state = self.state.lock().unwrap();
+        ensure!(
+            state.decision == decision && !state.emergency,
+            "已有新的切换"
+        );
+        self.admit(state, Some(target))
+    }
+
+    fn admit(
+        &self,
+        mut state: std::sync::MutexGuard<'_, ProtectionState>,
+        target: Option<&str>,
+    ) -> Result<Permit> {
         ensure!(!state.active, "正在切换或等待显示器稳定，请稍后重试");
         state.active = true;
         state.settling = false;
@@ -117,15 +158,18 @@ impl Protection {
 
     pub(super) fn blocks(&self, received: Instant) -> bool {
         let state = self.state.lock().unwrap();
-        state.active || state.discarded_through.is_some_and(|end| received <= end)
+        state.active
+            || state.emergency
+            || state.discarded_through.is_some_and(|end| received <= end)
     }
 
     pub(super) fn expected_transfer(&self, target: &str, received: Instant) -> bool {
         let state = self.state.lock().unwrap();
-        !state.active
-            || (!state.settling
-                && state.target.as_deref() == Some(target)
-                && state.started.is_some_and(|start| received >= start))
+        !state.emergency
+            && (!state.active
+                || (!state.settling
+                    && state.target.as_deref() == Some(target)
+                    && state.started.is_some_and(|start| received >= start)))
     }
 
     /// Admission for an engine edge. The engine reports an edge only after the
@@ -151,12 +195,91 @@ impl Protection {
         self.state.lock().unwrap().display_unsettled = unsettled;
     }
 
+    /// Records that a reading made since `decision` knows the picture. Refused
+    /// when a transaction ran meanwhile, other than the one that asked.
+    pub(super) fn settle_reading(&self, decision: u64, own_transaction: bool) -> bool {
+        let mut state = self.state.lock().unwrap();
+        let current = state.decision == decision && (own_transaction || !state.active);
+        if current {
+            state.display_unsettled = false;
+        }
+        current
+    }
+
     pub(super) fn set_returned_session(&self, session: Option<u64>) {
         self.state.lock().unwrap().returned_session = session;
     }
 
     pub(super) fn returned_session(&self) -> Option<u64> {
         self.state.lock().unwrap().returned_session
+    }
+
+    /// The picture belongs on some input from now on. Ends older guards.
+    pub(super) fn decide_picture(&self) {
+        self.state.lock().unwrap().decision += 1;
+    }
+
+    pub(super) fn picture_decision(&self) -> u64 {
+        self.state.lock().unwrap().decision
+    }
+
+    /// Records that input was on `target` or on its way there when only the
+    /// input connection was lost.
+    pub(super) fn set_pending_resume(&self, session: u64) {
+        let mut state = self.state.lock().unwrap();
+        if !state.emergency {
+            state.pending_resume = Some(session);
+        }
+    }
+
+    pub(super) fn clear_pending_resume(&self) {
+        self.state.lock().unwrap().pending_resume = None;
+    }
+
+    pub(super) fn pending_resume(&self) -> Option<u64> {
+        self.state.lock().unwrap().pending_resume
+    }
+
+    pub(super) fn set_slept_away(&self) {
+        self.state.lock().unwrap().slept_away = true;
+    }
+
+    pub(super) fn take_slept_away(&self) -> bool {
+        std::mem::take(&mut self.state.lock().unwrap().slept_away)
+    }
+
+    pub(super) fn set_slept_here(&self, here: bool) {
+        self.state.lock().unwrap().slept_here = here;
+    }
+
+    pub(super) fn slept_here(&self) -> bool {
+        self.state.lock().unwrap().slept_here
+    }
+
+    /// Starts an emergency return to `host`. A transaction that already leads
+    /// there continues, any other one ends. `None` while one is running.
+    pub(super) fn begin_emergency(&self, host: &str) -> Option<Emergency> {
+        let mut state = self.state.lock().unwrap();
+        if state.emergency {
+            return None;
+        }
+        state.emergency = true;
+        state.emergency_since = Some(Instant::now());
+        state.pending_resume = None;
+        if state.active && state.target.as_deref() != Some(host) {
+            state.cancel.cancel();
+        }
+        Some(Emergency(self.state.clone()))
+    }
+
+    pub(super) fn emergency(&self) -> bool {
+        self.state.lock().unwrap().emergency
+    }
+
+    /// Whether the engine reported this before the latest emergency return.
+    pub(super) fn precedes_emergency(&self, received: Instant) -> bool {
+        let state = self.state.lock().unwrap();
+        state.emergency_since.is_some_and(|since| received <= since)
     }
 
     pub(super) fn peer_write_started(&self, target: &str) -> PeerWriteTicket {
@@ -197,6 +320,7 @@ impl Protection {
                 attempt: Duration::from_millis(500),
                 stagger: Duration::from_millis(2),
                 peer_write: Duration::from_millis(500),
+                dark_wait: Duration::from_secs(60),
             },
             ..Self::default()
         }
@@ -212,9 +336,21 @@ impl Protection {
                 attempt: Duration::from_secs(10),
                 stagger: Duration::ZERO,
                 peer_write: Duration::from_secs(10),
+                dark_wait: Duration::from_secs(60),
             },
             ..Self::default()
         }
+    }
+}
+
+/// Keeps the emergency return in force until it is dropped.
+pub(super) struct Emergency(Arc<SyncMutex<ProtectionState>>);
+
+impl Drop for Emergency {
+    fn drop(&mut self) {
+        let mut state = self.0.lock().unwrap();
+        state.emergency = false;
+        state.discarded_through = Some(Instant::now());
     }
 }
 
@@ -584,6 +720,7 @@ esac
             attempt: Duration::from_millis(500),
             stagger: Duration::from_millis(2),
             peer_write: Duration::from_secs(1),
+            dark_wait: Duration::from_secs(60),
         }
     }
 
@@ -595,6 +732,7 @@ esac
             attempt: Duration::from_secs(20),
             stagger: Duration::from_millis(2),
             peer_write: Duration::from_secs(20),
+            dark_wait: Duration::from_secs(60),
         }
     }
 
@@ -845,7 +983,18 @@ esac
     #[tokio::test]
     async fn stop_and_emergency_cancel_settling_before_the_deadline() {
         for (emergency, edge) in [(false, false), (true, false), (false, true), (true, true)] {
-            let (_directory, runtime, remote, service, _) = setup(unfinished_timing()).await;
+            let (_directory, runtime, remote, service, _) = setup(Timing {
+                minimum: Duration::from_millis(40),
+                poll: Duration::from_millis(10),
+                ..unfinished_timing()
+            })
+            .await;
+            let bounce_back = runtime.platform.resources.join("native/bin/bounce_back");
+            std::fs::write(&bounce_back, "").unwrap();
+            if !edge {
+                // A switch home from the peer picture cannot be confirmed yet.
+                std::fs::write(bounce_back.with_file_name("current"), "1").unwrap();
+            }
             let rt = runtime.clone();
             let command = tokio::spawn(async move {
                 let link = rt.link.lock().await.clone().unwrap();
@@ -866,7 +1015,10 @@ esac
                 }
             });
             waiting(&runtime).await;
-            tokio::time::timeout(Duration::from_secs(2), async {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            // From now on commands work, so stopping can bring the display back.
+            std::fs::remove_file(&bounce_back).unwrap();
+            tokio::time::timeout(Duration::from_secs(5), async {
                 if emergency {
                     runtime.emergency_stop().await
                 } else {
@@ -880,6 +1032,8 @@ esac
             assert!(!runtime.switch_protection.busy());
             let state = runtime.snapshot().await;
             assert!(!state.running && !state.switching && state.switch_progress.is_none());
+            assert_eq!(state.display_device_id.as_ref(), Some(&state.device_id));
+            assert!(runtime.current_return_notice().is_none());
             remote.close();
             service.abort();
         }
