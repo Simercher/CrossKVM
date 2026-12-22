@@ -398,3 +398,191 @@ int main() {
     execFileSync(join(dir, 'win-primary'))
   })
 })
+
+test('mac hotkeys ignore Caps Lock; other modifiers stay exact and typing keeps its state', () => {
+  patchedFixture(({ dir, source }) => {
+    const mac = readFileSync(join(source, 'src/lib/platform/OSXComputer.mm'), 'utf8')
+    const keyState = readFileSync(join(source, 'src/lib/platform/OSXKeyState.cpp'), 'utf8')
+    const computerMethods = [
+      'uint32_t OSXComputer::registerHotKey(',
+      'bool OSXComputer::onKey(',
+      'OSXComputer::HotKeyItem::HotKeyItem(uint32_t keycode',
+      'OSXComputer::HotKeyItem::HotKeyItem(EventHotKeyRef ref',
+      'bool OSXComputer::HotKeyItem::operator<(',
+      'CGEventRef OSXComputer::handleCGInputEvent(',
+    ].map((signature) => cppMethod(mac, signature))
+    const keyStateMethods = [
+      'KeyModifierMask OSXKeyState::mapModifiersFromOSX(',
+      'KeyModifierMask OSXKeyState::mapModifiersToCarbon(',
+      'bool OSXKeyState::mapDeskflowHotKeyToMac(',
+      'void OSXKeyState::handleModifierKeys(',
+      'void OSXKeyState::handleModifierKey(',
+    ].map((signature) => cppMethod(keyState, signature))
+    // Only memory is used: no event tap, system hotkey or key event is created.
+    // The numeric values are those of the macOS SDK.
+    const harness = `
+#include <cassert>
+#include <cstdint>
+#include <map>
+#include <utility>
+#include <vector>
+#include "deskflow/KeyTypes.h"
+#define LOG_VERBOSE(...) ((void)0)
+#define LOG_DEBUG(...) ((void)0)
+#define LOG_INFO(...) ((void)0)
+#define LOG_WARN(...) ((void)0)
+#define LOG_ERR(...) ((void)0)
+enum CGEventType { NX_NULLEVENT=0,kCGEventLeftMouseDown=1,kCGEventLeftMouseUp=2,
+ kCGEventRightMouseDown=3,kCGEventRightMouseUp=4,kCGEventMouseMoved=5,
+ kCGEventLeftMouseDragged=6,kCGEventRightMouseDragged=7,kCGEventKeyDown=10,kCGEventKeyUp=11,
+ kCGEventFlagsChanged=12,NX_SYSDEFINED=14,kCGEventScrollWheel=22,kCGEventOtherMouseDown=25,
+ kCGEventOtherMouseUp=26,kCGEventOtherMouseDragged=27,kCGEventTapDisabledByTimeout=-2,
+ kCGEventTapDisabledByUserInput=-1 };
+using CGEventFlags=uint64_t;
+enum : uint32_t { kCGEventFlagMaskAlphaShift=0x10000,kCGEventFlagMaskShift=0x20000,
+ kCGEventFlagMaskControl=0x40000,kCGEventFlagMaskAlternate=0x80000,
+ kCGEventFlagMaskCommand=0x100000,kCGEventFlagMaskNumericPad=0x200000 };
+enum { cmdKey=1<<8,shiftKey=1<<9,alphaLock=1<<10,optionKey=1<<11,controlKey=1<<12 };
+enum { kCGKeyboardEventKeycode,kCGKeyboardEventAutorepeat,kCGMouseEventButtonNumber,
+ kCGScrollWheelEventDeltaAxis1,kCGScrollWheelEventDeltaAxis2 };
+static const uint32_t s_shiftVK=0x38,s_controlVK=0x3b,s_altVK=0x3a,s_superVK=0x37,
+ s_capsLockVK=0x39,s_numLockVK=0x47,s_osxNumLock=1<<16;
+struct KeyEvent { CGEventType type; uint32_t key; CGEventFlags flags; };
+using CGEventRef=KeyEvent*; using CGEventTapProxy=void*;
+CGEventType CGEventGetType(CGEventRef e) { return e->type; }
+CGEventFlags CGEventGetFlags(CGEventRef e) { return e->flags; }
+int64_t CGEventGetIntegerValueField(CGEventRef e,int field) {
+ return field==kCGKeyboardEventKeycode ? e->key : 0; }
+void CGEventTapEnable(void*,bool) {}
+bool isMediaKeyEvent(CGEventRef) { return false; }
+using EventHotKeyRef=void*; using OSStatus=int; enum { noErr=0 };
+struct EventHotKeyID { uint32_t signature,id; };
+void *GetApplicationEventTarget() { return nullptr; }
+OSStatus RegisterEventHotKey(uint32_t,uint32_t,EventHotKeyID,void*,int,EventHotKeyRef*) { return noErr; }
+enum class EventTypes { PrimaryComputerHotkeyDown,PrimaryComputerHotkeyUp };
+struct HotKeyInfo { static uint32_t alloc(uint32_t id) { return id; } };
+using Hotkeys=std::vector<std::pair<EventTypes,uint32_t>>;
+struct Event { EventTypes type; uint32_t id; Event(EventTypes t,void*,uint32_t i):type(t),id(i) {} };
+struct Events { Hotkeys seen; void addEvent(Event e) { seen.emplace_back(e.type,e.id); } };
+struct Sent { bool down; KeyID id; KeyModifierMask mask; };
+struct OSXKeyState {
+ using KeyIDs=std::vector<KeyID>;
+ KeyModifierMask active=0; std::vector<Sent> sent;
+ KeyModifierMask mapModifiersFromOSX(uint32_t) const;
+ KeyModifierMask mapModifiersToCarbon(uint32_t) const;
+ bool mapDeskflowHotKeyToMac(KeyID,KeyModifierMask,uint32_t&,uint32_t&) const;
+ void handleModifierKeys(void*,KeyModifierMask,KeyModifierMask);
+ void handleModifierKey(void*,uint32_t,KeyID,bool,KeyModifierMask);
+ KeyModifierMask getActiveModifiers() const { return active; }
+ int pollActiveGroup() const { return 0; }
+ KeyButton getButton(KeyID key,int) const {
+  return key==kKeyEscape ? 0x36 : key=='l' ? 0x26 : 0; }
+ uint32_t mapKeyButtonToVirtualKey(KeyButton b) const { return b-1; }
+ KeyButton mapVirtualKeyToKeyButton(uint32_t key) const { return key+1; }
+ KeyButton mapKeyFromEvent(KeyIDs &ids,KeyModifierMask *mask,CGEventRef e) const {
+  ids={'x'}; *mask=active; return e->key+1; }
+ bool isKeyDown(KeyButton) const { return true; }
+ void onKey(KeyButton,bool,KeyModifierMask mask) { active=mask; }
+ void sendKeyEvent(void*,bool down,bool,KeyID id,KeyModifierMask mask,int,KeyButton) {
+  sent.push_back({down,id,mask}); }
+};
+struct OSXComputer {
+ struct HotKeyItem {
+  HotKeyItem(uint32_t,uint32_t); HotKeyItem(EventHotKeyRef,uint32_t,uint32_t);
+  bool operator<(const HotKeyItem&) const;
+  EventHotKeyRef m_ref; uint32_t m_keycode,m_mask;
+ };
+ using HotKeyToIDMap=std::map<HotKeyItem,uint32_t>;
+ OSXKeyState *m_keyState; Events *m_events; bool m_isOnComputer=true; void *m_eventTapPort=nullptr;
+ std::map<uint32_t,HotKeyItem> m_hotKeys; std::vector<uint32_t> m_oldHotKeyIDs;
+ std::map<KeyModifierMask,uint32_t> m_modifierHotKeys; HotKeyToIDMap m_hotKeyToIDMap;
+ uint32_t m_activeModifierHotKey=0; KeyModifierMask m_activeModifierHotKeyMask=0;
+ OSXComputer(OSXKeyState *k,Events *e):m_keyState(k),m_events(e) {}
+ uint32_t registerHotKey(KeyID,KeyModifierMask); bool onKey(CGEventRef);
+ KeyModifierMask getActiveModifiers() const { return m_keyState->getActiveModifiers(); }
+ void *getEventTarget() const { return nullptr; }
+ void onMouseButton(bool,int) {} void onMouseMove(CGEventRef) {} void onMouseWheel(int,int) {}
+ int mapScrollWheelToDeskflow(int64_t v) const { return static_cast<int>(v); }
+ bool checkAXPermissions() { return true; } void onMediaKey(CGEventRef) {}
+ static CGEventRef handleCGInputEvent(CGEventTapProxy,CGEventType,CGEventRef,void*);
+};
+${keyStateMethods.join('\n')}
+${computerMethods.join('\n')}
+constexpr uint32_t ctrl=kCGEventFlagMaskControl,opt=kCGEventFlagMaskAlternate,
+ shift=kCGEventFlagMaskShift,cmd=kCGEventFlagMaskCommand,caps=kCGEventFlagMaskAlphaShift;
+constexpr auto down=EventTypes::PrimaryComputerHotkeyDown,up=EventTypes::PrimaryComputerHotkeyUp;
+struct Mac {
+ OSXKeyState keys; Events events; OSXComputer computer{&keys,&events};
+ // Option is Super in a hotkey with a key and Alt in a modifiers-only hotkey.
+ uint32_t escape=computer.registerHotKey(kKeyEscape,KeyModifierControl|KeyModifierSuper);
+ uint32_t lock=computer.registerHotKey('l',KeyModifierControl|KeyModifierSuper);
+ uint32_t modifiers=computer.registerHotKey(kKeyNone,KeyModifierControl|KeyModifierAlt);
+ explicit Mac(bool onComputer) { computer.m_isOnComputer=onComputer; }
+ void input(CGEventType type,uint32_t key,uint32_t flags) {
+  KeyEvent event{type,key,flags};
+  const auto passed=OSXComputer::handleCGInputEvent(nullptr,type,&event,&computer);
+  assert(passed==(computer.m_isOnComputer ? &event : nullptr));
+ }
+ void flags(uint32_t value) { input(kCGEventFlagsChanged,0,value); }
+ void press(uint32_t key,uint32_t value) { input(kCGEventKeyDown,key,value); }
+ void release(uint32_t key,uint32_t value) { input(kCGEventKeyUp,key,value); }
+ Hotkeys take() { return std::exchange(events.seen,{}); }
+};
+int main() {
+ constexpr uint32_t escapeKey=0x35,lockKey=0x25,letterKey=0x07;
+ for (const bool onComputer : {true,false}) {
+  // Every combination of Caps Lock at the press and at each release.
+  for (const uint32_t before : {0u,caps}) for (const uint32_t after : {0u,caps}) {
+   Mac mac(onComputer);
+   for (const auto &[key,id] : {std::pair{escapeKey,mac.escape},std::pair{lockKey,mac.lock}}) {
+    mac.flags(before); mac.flags(before|ctrl); assert(mac.take().empty());
+    mac.flags(before|ctrl|opt); assert((mac.take()==Hotkeys{{down,mac.modifiers}}));
+    mac.press(key,before|ctrl|opt); assert((mac.take()==Hotkeys{{down,id}}));
+    const auto sent=mac.keys.sent.size();
+    mac.flags(after|ctrl|opt); // Caps Lock is switched while the keys are held
+    assert(mac.take().empty());
+    // The other computer still receives that change, and nothing else.
+    assert(mac.keys.sent.size()==sent+(before!=after));
+    if (before!=after) {
+     const auto &change=mac.keys.sent.back();
+     assert(change.id==kKeyCapsLock && change.down==(after!=0));
+     assert(((change.mask&KeyModifierCapsLock)!=0)==(after!=0));
+    }
+    mac.release(key,after|ctrl|opt); assert((mac.take()==Hotkeys{{up,id}}));
+    mac.flags(after|ctrl); assert((mac.take()==Hotkeys{{up,mac.modifiers}}));
+    mac.flags(after); assert(mac.take().empty());
+   }
+  }
+  for (const uint32_t lock : {0u,caps}) {
+   Mac mac(onComputer);
+   // Other modifiers are compared exactly.
+   for (const uint32_t wrong : {0u,ctrl,opt,ctrl|cmd,ctrl|opt|shift,ctrl|opt|cmd}) {
+    mac.press(escapeKey,lock|wrong); mac.release(escapeKey,lock|wrong);
+    mac.press(lockKey,lock|wrong); mac.release(lockKey,lock|wrong);
+    mac.flags(lock|wrong); mac.flags(lock); assert(mac.take().empty());
+   }
+   // Plain typing is no hotkey and carries the Caps Lock state unchanged.
+   mac.flags(lock); mac.keys.sent.clear();
+   mac.press(letterKey,lock); mac.release(letterKey,lock);
+   assert(mac.take().empty() && mac.keys.sent.size()==2);
+   for (const auto &key : mac.keys.sent)
+    assert(key.id=='x' && key.mask==(lock ? KeyModifierCapsLock : 0));
+  }
+ }
+}
+`
+    writeFileSync(join(dir, 'caps-lock.cpp'), harness)
+    execFileSync('clang++', [
+      '-std=c++20',
+      '-Wall',
+      '-Wextra',
+      '-Werror',
+      '-Wno-unused-parameter',
+      `-I${join(source, 'src/lib')}`,
+      join(dir, 'caps-lock.cpp'),
+      '-o',
+      join(dir, 'caps-lock'),
+    ])
+    execFileSync(join(dir, 'caps-lock'))
+  })
+})

@@ -124,6 +124,7 @@ export function patchEngine(source, root) {
     'void OSXComputer::disable()\n{\n  showCursor();',
     'void OSXComputer::disable()\n{',
   )
+  patchMacHotkeys(edit)
   patchMacReceiver(edit)
   patchWindowsPrimary(edit)
   edit(
@@ -146,6 +147,26 @@ export function patchEngine(source, root) {
     'src/lib/server/ClientProxy1_3.cpp',
     '  ProtocolUtil::writef(getStream(), kMsgCKeepAlive);',
     '  ProtocolUtil::writef(getStream(), kMsgCKeepAlive);\n  LOG_INFO("ddc transport heartbeat queued");',
+  )
+}
+
+// Compare hotkeys without Caps Lock. Only the comparison changes: the state
+// used for typing and sent to the other computer still contains it.
+function patchMacHotkeys(edit) {
+  edit(
+    'src/lib/platform/OSXComputer.mm',
+    `      if (m_modifierHotKeys.count(newMask) > 0) {
+        m_activeModifierHotKey = m_modifierHotKeys[newMask];
+        m_activeModifierHotKeyMask = newMask;`,
+    `      const KeyModifierMask hotKeyMask = newMask & ~KeyModifierCapsLock;
+      if (m_modifierHotKeys.count(hotKeyMask) > 0) {
+        m_activeModifierHotKey = m_modifierHotKeys[hotKeyMask];
+        m_activeModifierHotKeyMask = hotKeyMask;`,
+  )
+  edit(
+    'src/lib/platform/OSXComputer.mm',
+    'm_keyState->mapModifiersToCarbon(macMask) & 0xff00u)',
+    'm_keyState->mapModifiersToCarbon(macMask) & 0xff00u & ~alphaLock)',
   )
 }
 
