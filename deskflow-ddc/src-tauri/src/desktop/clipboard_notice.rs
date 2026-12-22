@@ -119,7 +119,25 @@ pub(super) fn tooltip_suffix(runtime: &Runtime) -> Option<String> {
     })
 }
 
+/// Show a short text where clipboard notices appear, until refresh_locale.
+pub(super) fn show_text(app: &tauri::AppHandle, text: &str) {
+    #[cfg(target_os = "macos")]
+    if let Some(tray) = app.tray_by_id("main-tray") {
+        let _ = tray.set_title(Some(format!(" {text}")));
+    }
+    #[cfg(windows)]
+    {
+        let _ = app;
+        win_hud::show(text);
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    let _ = (app, text);
+}
+
 fn apply_notice(app: &tauri::AppHandle, notice: Option<&ClipboardNotice>) {
+    if edge_lock::notice_showing() {
+        return;
+    }
     #[cfg(target_os = "macos")]
     {
         if let Some(tray) = app.tray_by_id("main-tray") {

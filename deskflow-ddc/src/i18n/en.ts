@@ -1050,4 +1050,16 @@ export const enMessages: Record<string, string> = {
     'With a standalone screen and a video mode other than follow, the dwell time does not apply: reaching the edge switches immediately.',
   '鼠标停在屏幕边缘达到此时间才切换，0 秒为立即切换。按钮和快捷键不受影响。':
     'The pointer must stay at the screen edge this long before switching; 0 seconds switches immediately. Buttons and hotkeys are not affected.',
+  '边界锁定': 'Edge Lock',
+  '更改边界锁定': 'Change edge lock',
+  '锁定后，鼠标到达屏幕边缘不会切换电脑；按钮和切换快捷键不受影响。':
+    'While locked, reaching a screen edge does not switch computers. Buttons and the switch hotkey still work.',
+  '边界锁定由键鼠提供端控制。': 'The edge lock is controlled by the host computer.',
+  '边界锁定快捷键': 'Edge lock hotkey',
+  '锁定或解锁屏幕边缘切换；鼠标在另一台电脑上时也有效。停止共享后可修改。':
+    'Locks or unlocks switching at the screen edge, also while the pointer is on the other computer. Stop sharing to change it.',
+  '边界锁定快捷键与切换快捷键相同，请选择其他组合':
+    'The edge lock hotkey is the same as the switch hotkey. Choose another combination',
+  '边界锁定快捷键与锁定 Windows 接收端的快捷键相同，请选择其他组合':
+    'The edge lock hotkey is the same as the hotkey that locks the Windows receiver. Choose another combination',
 }

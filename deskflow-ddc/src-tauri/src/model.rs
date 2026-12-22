@@ -81,6 +81,9 @@ pub struct Config {
     pub local_input: Option<u16>,
     pub peer_input: Option<u16>,
     pub shortcut: String,
+    /// Locks or unlocks switching at the screen edge. Used by the provider only.
+    #[serde(default = "default_lock_shortcut")]
+    pub lock_shortcut: String,
     #[serde(default)]
     pub modifier_mapping: ModifierMapping,
     #[serde(default)]
@@ -99,6 +102,11 @@ pub struct Config {
 fn default_switch_delay_ms() -> u16 {
     300
 }
+fn default_lock_shortcut() -> String {
+    "control+alt+L".into()
+}
+/// Fixed hotkey that locks the Windows receiver's session (runtime/system_control.rs).
+const LOCK_PEER_SHORTCUT: &str = "control+alt+shift+L";
 impl Default for Config {
     fn default() -> Self {
         Self {
@@ -124,6 +132,7 @@ impl Default for Config {
             local_input: None,
             peer_input: None,
             shortcut: "control+alt+F10".into(),
+            lock_shortcut: default_lock_shortcut(),
             modifier_mapping: ModifierMapping::Original,
             windows_secure_input: false,
             clipboard: true,
@@ -198,6 +207,21 @@ impl Config {
             "快捷键格式无效"
         );
         ensure!(
+            regex::Regex::new(r"^control\+alt\+(shift\+)?([A-Z]|F([1-9]|1[0-7]))$")?
+                .is_match(&self.lock_shortcut),
+            "边界锁定快捷键格式无效"
+        );
+        if self.role == "host" {
+            ensure!(
+                self.lock_shortcut != self.shortcut,
+                "边界锁定快捷键与切换快捷键相同，请选择其他组合"
+            );
+            ensure!(
+                self.lock_shortcut != LOCK_PEER_SHORTCUT,
+                "边界锁定快捷键与锁定 Windows 接收端的快捷键相同，请选择其他组合"
+            );
+        }
+        ensure!(
             ["off", "left", "right", "top", "bottom"].contains(&self.layout_side.as_str()),
             "布局无效"
         );
@@ -255,7 +279,7 @@ impl Config {
         ensure!(
             !(platform() == "win32"
                 && (self.role == "host" || self.mode == OperationMode::DisplayOnly)
-                && self.shortcut.ends_with("F12")),
+                && (self.shortcut.ends_with("F12") || self.lock_shortcut.ends_with("F12"))),
             "F12 是 Windows 保留键，请选择 F10 或 F9"
         );
         Ok(())
@@ -378,6 +402,51 @@ mod tests {
             config.switch_delay_ms = delay;
             assert_eq!(config.validate().is_ok(), valid, "{delay}");
         }
+    }
+    #[test]
+    fn edge_lock_shortcut_defaults_for_old_profiles_and_follows_the_shortcut_rules() {
+        let mut value = serde_json::to_value(Config::default()).unwrap();
+        value.as_object_mut().unwrap().remove("lockShortcut");
+        let old: Config = serde_json::from_value(value).unwrap();
+        assert_eq!(old.lock_shortcut, "control+alt+L");
+        let error = |role: &str, lock_shortcut: &str| {
+            Config {
+                role: role.into(),
+                lock_shortcut: lock_shortcut.into(),
+                ..Config::default()
+            }
+            .validate()
+            .err()
+            .map(|e| e.to_string())
+        };
+        for valid in ["control+alt+L", "control+alt+shift+K", "control+alt+F8"] {
+            assert_eq!(error("host", valid), None, "{valid}");
+        }
+        for invalid in [
+            "",
+            "L",
+            "alt+L",
+            "control+alt+l",
+            "control+alt+F20",
+            "control+alt+L\nx",
+        ] {
+            assert_eq!(
+                error("host", invalid).as_deref(),
+                Some("边界锁定快捷键格式无效"),
+                "{invalid}"
+            );
+        }
+        assert_eq!(
+            error("host", "control+alt+F10").as_deref(),
+            Some("边界锁定快捷键与切换快捷键相同，请选择其他组合")
+        );
+        assert_eq!(
+            error("host", "control+alt+shift+L").as_deref(),
+            Some("边界锁定快捷键与锁定 Windows 接收端的快捷键相同，请选择其他组合")
+        );
+        // A receiver runs with the provider's switch hotkey, so an unused local
+        // lock hotkey must never keep its engine from starting.
+        assert_eq!(error("client", "control+alt+F10"), None);
     }
     #[test]
     fn old_profiles_keep_full_sharing_and_unknown_operation_modes_are_rejected() {

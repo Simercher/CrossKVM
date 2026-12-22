@@ -24,6 +24,9 @@ pub struct Stored {
     pub trusted_peer: Option<Pin>,
     #[serde(default)]
     pub last_verified_address: Option<std::net::IpAddr>,
+    /// Kept outside `config` so saving a settings draft cannot revert it.
+    #[serde(default)]
+    pub edge_locked: bool,
 }
 pub struct Store {
     pub directory: PathBuf,
@@ -88,6 +91,7 @@ impl Store {
                 config: Config::default(),
                 trusted_peer: None,
                 last_verified_address: None,
+                edge_locked: false,
             },
             Err(e) => return Err(e.into()),
         };
@@ -219,6 +223,7 @@ mod tests {
             config: Config::default(),
             trusted_peer: None,
             last_verified_address: None,
+            edge_locked: false,
         }
     }
     #[test]
@@ -309,6 +314,24 @@ mod tests {
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
     }
     #[test]
+    fn settings_without_the_edge_lock_load_unlocked_with_the_default_shortcut() {
+        let mut old = serde_json::to_value(unpaired()).unwrap();
+        old.as_object_mut().unwrap().remove("edgeLocked");
+        old["config"]
+            .as_object_mut()
+            .unwrap()
+            .remove("lockShortcut");
+        let restored = decode_settings(&serde_json::to_vec(&old).unwrap()).unwrap();
+        assert!(!restored.edge_locked);
+        assert_eq!(restored.config.lock_shortcut, "control+alt+L");
+        let locked = Stored {
+            edge_locked: true,
+            ..restored
+        };
+        let saved = serde_json::to_vec(&locked).unwrap();
+        assert!(decode_settings(&saved).unwrap().edge_locked);
+    }
+    #[test]
     fn legacy_import_never_writes_source_or_copies_secret() {
         let dir = tempfile::tempdir().unwrap();
         let legacy = dir.path().join("legacy.json");
@@ -324,6 +347,7 @@ mod tests {
                 config: Config::default(),
                 trusted_peer: None,
                 last_verified_address: None,
+                edge_locked: false,
             },
             pairing: new_pairing(),
         };
@@ -352,6 +376,7 @@ mod tests {
                     fingerprint: "a".repeat(64),
                 }),
                 last_verified_address: Some("192.168.1.8".parse().unwrap()),
+                edge_locked: false,
             };
             let mut migrated = decode_settings(&serde_json::to_vec(&original).unwrap()).unwrap();
             assert_eq!(migrated.version, 3);

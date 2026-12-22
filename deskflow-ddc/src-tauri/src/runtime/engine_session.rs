@@ -189,8 +189,16 @@ impl Runtime {
             c.cross_screen_video = peer.cross_screen_video.clone();
         }
         self.update_receiver_route(&self.snapshot().await)?;
-        let settings =
-            engine::prepare_with_edges(&c, &id, peer, &dir, &address.to_string(), open_edges)?;
+        let edge_locked = self.edge_lock_for_launch().await;
+        let settings = engine::prepare_with_edges(
+            &c,
+            &id,
+            peer,
+            &dir,
+            &address.to_string(),
+            open_edges,
+            edge_locked,
+        )?;
         let binary = self.binary(&c)?;
         let (tx, mut rx) = mpsc::channel(64);
         let (transitions, mut changes) = mpsc::channel(32);
@@ -396,6 +404,7 @@ impl Runtime {
                             this.spawn_clipboard_local_entry(&context);
                         }
                         if host {
+                            this.observe_edge_lock(&line).await;
                             if let Some(change) = parse_engine_transition(&line, "jump") {
                                 if change.to == local_device_id {
                                     this.spawn_clipboard_local_entry(&context);

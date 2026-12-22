@@ -2,6 +2,21 @@ import { z } from 'zod'
 import type { Config } from './types.js'
 import { t } from '../i18n/index.js'
 
+export const DEFAULT_LOCK_SHORTCUT = 'control+alt+L'
+/** Fixed hotkey that locks the Windows receiver's session. */
+const LOCK_PEER_SHORTCUT = 'control+alt+shift+L'
+
+export function lockShortcutConflict(
+  c: Pick<Config, 'role' | 'shortcut' | 'lockShortcut'>,
+): string | null {
+  // A receiver uses the provider's hotkeys, so only the provider can conflict.
+  if (c.role !== 'host') return null
+  if (c.lockShortcut === c.shortcut) return t('边界锁定快捷键与切换快捷键相同，请选择其他组合')
+  if (c.lockShortcut === LOCK_PEER_SHORTCUT)
+    return t('边界锁定快捷键与锁定 Windows 接收端的快捷键相同，请选择其他组合')
+  return null
+}
+
 // Migrate the earlier Mac-only setting without changing its direction or behavior.
 export const configSchema = z.preprocess(
   (raw) => {
@@ -53,6 +68,10 @@ export const configSchema = z.preprocess(
       ddcAutoProtocol: z.enum(['standard', 'input-alt']).default('standard'),
       peerInput: z.number().int().min(0).max(65535).nullable(),
       shortcut: z.string().regex(/^(control\+alt\+(shift\+)?)(F(?:[1-9]|1[0-7]))$/),
+      lockShortcut: z
+        .string()
+        .regex(/^control\+alt\+(shift\+)?([A-Z]|F([1-9]|1[0-7]))$/)
+        .default(DEFAULT_LOCK_SHORTCUT),
       modifierMapping: z.enum(['original', 'common']).default('original'),
       windowsSecureInput: z.boolean().default(false),
       clipboard: z.boolean(),
@@ -82,6 +101,8 @@ export const configSchema = z.preprocess(
         ctx.addIssue({ code: 'custom', message: t('控制端口和键鼠端口必须不同') })
       if (c.displayMethod === 'ddc' && c.localInput !== null && c.localInput === c.peerInput)
         ctx.addIssue({ code: 'custom', message: t('两台电脑的输入源数值必须不同') })
+      const conflict = lockShortcutConflict(c)
+      if (conflict) ctx.addIssue({ code: 'custom', message: conflict })
     }),
 )
 
@@ -104,6 +125,7 @@ export function defaultConfig(deviceName: string): Config {
     localInput: null,
     peerInput: null,
     shortcut: 'control+alt+F10',
+    lockShortcut: DEFAULT_LOCK_SHORTCUT,
     modifierMapping: 'original',
     windowsSecureInput: false,
     clipboard: true,

@@ -1330,6 +1330,10 @@ impl Runtime {
             "cross-screen" => {
                 let s = self.snapshot().await;
                 ensure!(s.config.role == "host" && keep_mode(&s), "当前不能跨屏");
+                // Not an error: the receiver would report every locked push.
+                if s.edges_locked() {
+                    return Ok(json!(true));
+                }
                 // When the host's native incoming edge is open, Deskflow can
                 // switch input back to the host milliseconds before the client's
                 // 16ms pointer poll RPC arrives. Treat that race as idempotent.

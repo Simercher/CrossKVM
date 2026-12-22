@@ -178,9 +178,35 @@ fn server_config_for_platform(
             );
         }
     }
+    if c.role == "host" {
+        // Deskflow names letter keys by their lowercase character.
+        let lock = match c.lock_shortcut.rsplit_once('+') {
+            Some((modifiers, key)) if key.len() == 1 => {
+                format!("{modifiers}+{}", key.to_lowercase())
+            }
+            _ => c.lock_shortcut.clone(),
+        };
+        text += &format!(
+            "\tkeystroke({}) = lockCursorToScreen(toggle)\n",
+            chord(&lock)
+        );
+        if platform == "darwin" {
+            // Internal chords injected by Platform::inject_edge_lock. Setting an
+            // explicit state is safe to repeat, unlike the user's toggle.
+            for (key, state) in [(EDGE_LOCK_ON, "on"), (EDGE_LOCK_OFF, "off")] {
+                text += &format!(
+                    "\tkeystroke({}) = lockCursorToScreen({state})\n",
+                    chord(key)
+                );
+            }
+        }
+    }
     text += "end\n";
     Ok(text)
 }
+/// F20 is outside the user-selectable F1-F17; native/mac-hotkey.swift sends these.
+const EDGE_LOCK_ON: &str = "control+alt+shift+F20";
+const EDGE_LOCK_OFF: &str = "control+alt+F20";
 fn shortcut_marker(line: &str) -> Option<&str> {
     let (_, message) = line.split_once("VERBOSE: ")?;
     let host = message
@@ -223,6 +249,10 @@ fn output_event(line: String, native_shortcut: bool) -> Option<Event> {
         if let Some(host) = shortcut_marker(&line) {
             return Some(Event::ShortcutPressed(host.into()));
         }
+    }
+    // Logged on every push against a locked edge; it carries no new state.
+    if line.contains("INFO: cursor is locked to computer") {
+        return None;
     }
     // Never publish/persist verbose key/mouse/clipboard traces. Only the fixed
     // action above leaves the stdout drain, carrying only the provider ID.
@@ -317,7 +347,15 @@ pub fn prepare(
     dir: &Path,
     address: &str,
 ) -> Result<PathBuf> {
-    prepare_with_edges(c, local, peer, dir, address, ProviderEdges::default())
+    prepare_with_edges(
+        c,
+        local,
+        peer,
+        dir,
+        address,
+        ProviderEdges::default(),
+        false,
+    )
 }
 pub fn prepare_with_edges(
     c: &Config,
@@ -326,6 +364,7 @@ pub fn prepare_with_edges(
     dir: &Path,
     address: &str,
     open_edges: ProviderEdges,
+    edge_locked: bool,
 ) -> Result<PathBuf> {
     c.ready()?;
     peer.validate()?;
@@ -371,7 +410,7 @@ pub fn prepare_with_edges(
         text = text.replacen(
             "[server]\n",
             &format!(
-                "[server]\nenableSwitchDelay={}\nswitchDelay={}\n",
+                "[server]\nenableSwitchDelay={}\nswitchDelay={}\ndefaultLockToComputerState={edge_locked}\n",
                 c.switch_delay_ms > 0 && !polled,
                 c.switch_delay_ms
             ),
@@ -1338,6 +1377,94 @@ mod tests {
             );
             // Hotkeys and links never depend on the dwell time.
             assert_eq!(rules, written(role, video, retained, 0).2);
+        }
+    }
+    #[test]
+    fn provider_starts_with_the_remembered_edge_lock() {
+        let directory = tempfile::tempdir().unwrap();
+        identity(directory.path()).unwrap();
+        let local = uuid::Uuid::new_v4().to_string();
+        let remote = peer();
+        for (role, locked, expected) in [
+            ("host", true, Some("true")),
+            ("host", false, Some("false")),
+            ("client", true, None),
+        ] {
+            let c = Config {
+                role: role.into(),
+                display_id: "1".into(),
+                local_input: Some(17),
+                peer_input: Some(1),
+                ..Config::default()
+            };
+            let path = prepare_with_edges(
+                &c,
+                &local,
+                &remote,
+                directory.path(),
+                "127.0.0.1",
+                ProviderEdges::default(),
+                locked,
+            )
+            .unwrap();
+            let settings = ini_sections(&std::fs::read_to_string(path).unwrap());
+            assert_eq!(
+                settings["server"]
+                    .get("defaultLockToComputerState")
+                    .map(String::as_str),
+                expected,
+                "{role} {locked}"
+            );
+        }
+    }
+    #[test]
+    fn edge_lock_rules_toggle_by_hotkey_and_set_an_explicit_state_only_on_a_mac_provider() {
+        let (local, remote) = (
+            uuid::Uuid::new_v4().to_string(),
+            uuid::Uuid::new_v4().to_string(),
+        );
+        let rules = |role: &str, lock_shortcut: &str, platform: &str| {
+            let c = Config {
+                role: role.into(),
+                lock_shortcut: lock_shortcut.into(),
+                ..Config::default()
+            };
+            let edges = ProviderEdges::default();
+            server_config_for_platform(&c, &local, &remote, false, edges, platform)
+                .unwrap()
+                .lines()
+                .filter(|line| line.contains("lockCursorToScreen"))
+                .map(|line| line.trim().to_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            rules("host", "control+alt+L", "darwin"),
+            [
+                "keystroke(control+super+l) = lockCursorToScreen(toggle)",
+                "keystroke(control+super+shift+F20) = lockCursorToScreen(on)",
+                "keystroke(control+super+F20) = lockCursorToScreen(off)",
+            ]
+        );
+        assert_eq!(
+            rules("host", "control+alt+shift+F8", "win32"),
+            ["keystroke(control+alt+shift+F8) = lockCursorToScreen(toggle)"]
+        );
+        assert!(rules("client", "control+alt+L", "darwin").is_empty());
+    }
+    #[test]
+    fn locked_edge_pushes_never_leave_the_engine_output() {
+        let line = |message: &str| format!("[2026-12-23T00:00:00] INFO: {message}");
+        assert!(output_event(
+            line("cursor is locked to computer, check scroll lock key"),
+            false
+        )
+        .is_none());
+        for kept in [
+            "cursor locked to current computer",
+            "cursor unlocked from current computer",
+            "scroll lock is on, locking cursor to computer",
+        ] {
+            assert!(output_event(line(kept), false).is_some(), "{kept}");
         }
     }
     #[test]
