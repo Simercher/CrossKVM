@@ -7,10 +7,10 @@ export const DEFAULT_LOCK_SHORTCUT = 'control+alt+L'
 const LOCK_PEER_SHORTCUT = 'control+alt+shift+L'
 
 export function lockShortcutConflict(
-  c: Pick<Config, 'role' | 'shortcut' | 'lockShortcut'>,
+  c: Pick<Config, 'mode' | 'role' | 'shortcut' | 'lockShortcut'>,
 ): string | null {
-  // A receiver uses the provider's hotkeys, so only the provider can conflict.
-  if (c.role !== 'host') return null
+  // Only the provider of a full sharing session uses this hotkey.
+  if (c.mode === 'display-only' || c.role !== 'host') return null
   if (c.lockShortcut === c.shortcut) return t('边界锁定快捷键与切换快捷键相同，请选择其他组合')
   if (c.lockShortcut === LOCK_PEER_SHORTCUT)
     return t('边界锁定快捷键与锁定 Windows 接收端的快捷键相同，请选择其他组合')

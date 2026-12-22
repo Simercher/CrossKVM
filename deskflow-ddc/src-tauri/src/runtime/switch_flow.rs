@@ -477,6 +477,10 @@ impl Runtime {
         let effects = self.effects.lock().await;
         ensure!(self.current(link), "共享会话已结束");
         let s = self.snapshot().await;
+        // The lock may have changed while this crossing waited for its turn.
+        if cross.is_some() && s.edges_locked() {
+            return Ok(());
+        }
         ensure!(
             s.engine == "ready" && (!s.switching || self.switch_protection.settling()),
             "键鼠尚未就绪或正在切换"
@@ -551,9 +555,12 @@ impl Runtime {
             let mut completed=self.completed.subscribe();
             ensure!(self.current(link),"共享会话已结束");
             let mut edge_retry: Option<(Point, Point, (i32, i32), String)> = None;
+            let mut pushed = false;
             if native_edge {
                 #[cfg(target_os = "macos")]
-                self.cross_visible_native_edge(link, &target, cross.unwrap()).await?;
+                if !self.cross_visible_native_edge(link, &target, cross.unwrap()).await? {
+                    return Ok(());
+                }
             } else if let Some(position)=cross.filter(|_| (!gated_edge || open_peer_edge) && target != s.device_id) {
                 let side=s.session_layout.as_ref().context("未设置布局")?.host_side.as_str();
                 let (inside, exit)=pointer::edge_approach(&s.cursor_displays,side,position)?;
@@ -571,6 +578,7 @@ impl Runtime {
                 }
                 self.trace("input.nativeEdgeExit", json!({"session":link.id,"target":target,"openPeerEdge":open_peer_edge,"fraction":position,"exit":exit,"nudge":nudge})).await;
                 self.platform.point_with_nudge(exit.x,exit.y,nudge).await?;
+                pushed = true;
                 if open_peer_edge {
                     edge_retry = Some((inside, exit, nudge, side.to_owned()));
                 }
@@ -610,15 +618,24 @@ impl Runtime {
                                     let back = pointer::landing(&panel.bounds, exit, &side);
                                     let _ = self.platform.point(back.x, back.y).await;
                                 }
+                                if self.snapshot().await.edges_locked() {
+                                    return Ok(());
+                                }
                                 bail!("未收到 Deskflow 边缘穿屏确认，已将鼠标拉回当前屏幕");
                             }
                         }
                     }
                 }
             } else {
+                tokio::pin!(wait);
                 tokio::select! {
                     _=link.session.closed.cancelled()=>bail!("共享会话已结束"),
-                    result=tokio::time::timeout(Duration::from_secs(12),wait)=>result.context("未收到 Deskflow 键鼠转移确认；请停止共享后重新连接，若再次发生请导出诊断日志")?,
+                    // The engine no longer lets a pushed pointer cross.
+                    _=self.edges_may_be_locked(), if pushed=>match tokio::time::timeout(edge_lock::LOCKED_CROSSING_GRACE,&mut wait).await {
+                        Ok(done)=>done,
+                        Err(_)=>return Ok(()),
+                    },
+                    result=tokio::time::timeout(Duration::from_secs(12),&mut wait)=>result.context("未收到 Deskflow 键鼠转移确认；请停止共享后重新连接，若再次发生请导出诊断日志")?,
                 }?
             };
             ensure!(link.input_generation.load(Ordering::Acquire) == generation && self.snapshot().await.engine == "ready", "键鼠连接已中断，请等待重新连接");

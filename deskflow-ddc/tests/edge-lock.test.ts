@@ -78,6 +78,10 @@ describe('edge lock', () => {
       configSchema.safeParse({ ...conflict, lockShortcut: 'control+alt+shift+L' }).success,
     ).toBe(false)
     expect(configSchema.safeParse({ ...conflict, role: 'client' }).success).toBe(true)
+    for (const lockShortcut of [conflict.shortcut, 'control+alt+shift+L'])
+      expect(
+        configSchema.safeParse({ ...conflict, mode: 'display-only', lockShortcut }).success,
+      ).toBe(true)
     setLocale('en')
     expect(messages(conflict)).toContain(
       'The edge lock hotkey is the same as the switch hotkey. Choose another combination',
@@ -145,7 +149,7 @@ describe('edge lock', () => {
       '边界锁定快捷键格式无效',
       '边界锁定快捷键与切换快捷键相同，请选择其他组合',
       '边界锁定快捷键与锁定 Windows 接收端的快捷键相同，请选择其他组合',
-      '键鼠引擎没有确认边界锁定的更改，请检查辅助功能权限后重试',
+      '键鼠引擎没有确认边界锁定的更改，边界可能仍被锁定；请重试，若仍失败请重新开始共享',
       '共享运行时，当前系统只能用快捷键更改边界锁定',
       '保存边界锁定状态失败：磁盘已满',
       '边界锁定快捷键注册失败，将自动重试：占用',

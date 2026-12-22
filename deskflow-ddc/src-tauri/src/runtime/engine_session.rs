@@ -354,9 +354,9 @@ impl Runtime {
                         if host && id == local_device_id {
                             let runtime = this.clone();
                             tokio::spawn(async move {
-                                if let Err(error) = runtime.toggle_edge_lock().await {
-                                    runtime.log("error", &format!("{error:#}")).await;
-                                }
+                                runtime
+                                    .press_edge_lock(edge_lock::HotkeySource::Engine)
+                                    .await;
                             });
                         }
                     }

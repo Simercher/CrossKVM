@@ -201,11 +201,15 @@ fn server_config_for_platform(
             // modifiers-only hotkey with Option as alt, hence no chord() here.
             let modifiers = lock.rsplit_once('+').map_or("", |(modifiers, _)| modifiers);
             text += &format!("\tkeystroke({modifiers}) = ;{released}\n");
-            // Internal chords injected by Platform::inject_edge_lock. Setting an
-            // explicit state is safe to repeat, unlike the user's toggle.
-            for (key, state) in [(EDGE_LOCK_ON, "on"), (EDGE_LOCK_OFF, "off")] {
+            // Internal chords injected by Platform::inject_edge_lock. The engine
+            // logs only a real change, so the opposite state comes first: even a
+            // repeated command is confirmed. The engine performs both actions in
+            // one event, so no pointer motion ever sees the opposite state.
+            for (key, state, opposite) in
+                [(EDGE_LOCK_ON, "on", "off"), (EDGE_LOCK_OFF, "off", "on")]
+            {
                 text += &format!(
-                    "\tkeystroke({}) = lockCursorToScreen({state})\n",
+                    "\tkeystroke({}) = lockCursorToScreen({opposite}),lockCursorToScreen({state})\n",
                     chord(key)
                 );
             }
@@ -1554,8 +1558,8 @@ mod tests {
         assert_eq!(
             rules("host", "control+alt+L", "darwin"),
             [
-                "keystroke(control+super+shift+F20) = lockCursorToScreen(on)",
-                "keystroke(control+super+F20) = lockCursorToScreen(off)",
+                "keystroke(control+super+shift+F20) = lockCursorToScreen(off),lockCursorToScreen(on)",
+                "keystroke(control+super+F20) = lockCursorToScreen(on),lockCursorToScreen(off)",
             ]
         );
         assert_eq!(
@@ -1563,6 +1567,99 @@ mod tests {
             ["keystroke(control+alt+shift+F8) = lockCursorToScreen(toggle)"]
         );
         assert!(rules("client", "control+alt+L", "darwin").is_empty());
+    }
+    /// Without this level the engine never logs the marker of the hotkey.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_mac_provider_logs_the_level_that_carries_the_edge_lock_marker() {
+        let directory = tempfile::tempdir().unwrap();
+        identity(directory.path()).unwrap();
+        let local = uuid::Uuid::new_v4().to_string();
+        for (role, level) in [("host", "DEBUG"), ("client", "INFO")] {
+            let c = Config {
+                role: role.into(),
+                display_id: "1".into(),
+                local_input: Some(17),
+                peer_input: Some(1),
+                ..Config::default()
+            };
+            let path = prepare(&c, &local, &peer(), directory.path(), "127.0.0.1").unwrap();
+            let settings = ini_sections(&std::fs::read_to_string(path).unwrap());
+            assert_eq!(settings["log"]["level"], level, "{role}");
+        }
+        let marker = format!("[t] DEBUG: keyboard broadcasting off: :sb-{local}:");
+        assert_eq!(edge_lock_marker(&marker), Some(local.as_str()));
+    }
+    /// The helper and the engine configuration must agree on the internal chords.
+    #[test]
+    fn the_mac_helper_sends_the_chords_that_the_engine_binds() {
+        let source = include_str!("../../native/mac-hotkey.swift");
+        let flags = |name: &str| {
+            let prefix = format!("let {name}: CGEventFlags = [");
+            let list = source
+                .lines()
+                .find_map(|line| line.strip_prefix(&prefix))
+                .unwrap();
+            list.trim_end_matches(']')
+                .split(", ")
+                .map(|flag| match flag {
+                    ".maskControl" => "control",
+                    ".maskAlternate" => "alt",
+                    ".maskShift" => "shift",
+                    other => panic!("{other}"),
+                })
+                .collect::<Vec<_>>()
+                .join("+")
+        };
+        let sent = |action: &str| {
+            let prefix = format!("\"{action}\": (");
+            let chord = source
+                .lines()
+                .find_map(|line| line.trim().strip_prefix(&prefix))
+                .unwrap();
+            let (key, rest) = chord.split_once(", ").unwrap();
+            let key = match key {
+                "79" => "F18",
+                "80" => "F19",
+                "90" => "F20",
+                other => panic!("{other}"),
+            };
+            format!("{}+{key}", flags(rest.split_once(')').unwrap().0))
+        };
+        let (host, peer) = transfer_shortcuts("darwin");
+        assert_eq!([sent("host"), sent("peer")], [host, peer]);
+        assert_eq!(
+            [sent("lock-on"), sent("lock-off")],
+            [EDGE_LOCK_ON, EDGE_LOCK_OFF]
+        );
+    }
+    #[test]
+    fn the_emergency_return_moves_input_to_the_provider_and_leaves_the_edge_lock_alone() {
+        let (local, remote) = (
+            uuid::Uuid::new_v4().to_string(),
+            uuid::Uuid::new_v4().to_string(),
+        );
+        for video in ["follow", "keep", "manual"] {
+            let c = Config {
+                role: "host".into(),
+                cross_screen_video: video.into(),
+                ..Config::default()
+            };
+            let edges = ProviderEdges::default();
+            let config =
+                server_config_for_platform(&c, &local, &remote, false, edges, "darwin").unwrap();
+            let rules: Vec<_> = config
+                .lines()
+                .filter_map(|line| {
+                    line.trim()
+                        .strip_prefix("keystroke(control+super+Escape) = ")
+                })
+                .collect();
+            // switchToScreen ignores the lock in the engine, unlike an edge.
+            assert_eq!(rules.len(), 1, "{video}");
+            assert!(rules[0].ends_with(&format!("switchToScreen(sb-{local})")));
+            assert!(!rules[0].contains("lockCursorToScreen"), "{video}");
+        }
     }
     #[test]
     fn locked_edge_pushes_never_leave_the_engine_output() {

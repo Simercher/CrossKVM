@@ -9,7 +9,7 @@ use display_source::DisplaySource;
 pub(crate) use display_source::SourcePrompt;
 mod edge_lock;
 #[cfg(feature = "desktop")]
-pub(crate) use edge_lock::EdgeLockNotice;
+pub(crate) use edge_lock::{EdgeLockNotice, HotkeySource};
 mod output_switch;
 mod progress;
 pub use output_switch::RestoreRequest as OutputRestoreRequest;

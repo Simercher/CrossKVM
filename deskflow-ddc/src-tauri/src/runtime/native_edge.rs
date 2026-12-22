@@ -4,12 +4,13 @@ impl Runtime {
     /// Called with effects locked. Open only the already visible peer edge,
     /// cross through Deskflow's native geometry, then close the temporary edge.
     /// No jump hotkey, receiver warp, DDC write or post-entry correction.
+    /// Returns false if an edge lock that took effect meanwhile prevented it.
     pub(super) async fn cross_visible_native_edge(
         &self,
         link: &Link,
         target: &str,
         fraction: f64,
-    ) -> Result<()> {
+    ) -> Result<bool> {
         let s = self.snapshot().await;
         ensure!(
             self.current(link)
@@ -58,14 +59,19 @@ impl Runtime {
                 _ = tokio::time::sleep(Duration::from_millis(16)) => None,
             };
             if let Some(position) = early {
-                Ok::<_, anyhow::Error>(position)
+                Ok::<_, anyhow::Error>(Some(position))
             } else {
                 ensure!(self.current(link), "共享会话已结束");
                 self.platform.point(exit.x, exit.y).await?;
                 tokio::select! {
                     _ = link.session.closed.cancelled() => bail!("共享会话已结束"),
-                    result = tokio::time::timeout(Duration::from_secs(3), wait) =>
-                        result.context("未收到原生边缘跨屏确认")?,
+                    result = tokio::time::timeout(Duration::from_secs(3), &mut wait) =>
+                        result.context("未收到原生边缘跨屏确认")?.map(Some),
+                    _ = self.edges_may_be_locked() =>
+                        tokio::time::timeout(edge_lock::LOCKED_CROSSING_GRACE, &mut wait)
+                            .await
+                            .ok()
+                            .transpose(),
                 }
             }
         }
@@ -81,9 +87,16 @@ impl Runtime {
             link.session.close();
         }
         restored.context("无法恢复受控跨屏布局，已停止本次连接")?;
-        let entered = crossed?;
+        let Some(entered) = crossed? else {
+            self.trace(
+                "input.nativeEdgeLocked",
+                json!({"session":link.id,"target":target}),
+            )
+            .await;
+            return Ok(false);
+        };
         self.trace("input.nativeEdgeEntered", json!({"session":link.id,"target":target,"fraction":fraction,"exit":exit,"entry":entered,"postEntryCorrection":false})).await;
-        Ok(())
+        Ok(true)
     }
 }
 
@@ -301,6 +314,67 @@ mod tests {
             .await
             .unwrap();
         remote.close();
+    }
+
+    #[tokio::test]
+    async fn a_lock_during_the_crossing_cancels_it_and_keeps_the_session() {
+        // Where the engine crossed just before it locked, the crossing counts.
+        for crossed in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let (runtime, remote, _requests, peer, original) = setup(dir.path(), "left").await;
+            let (engine, mut reloads, confirmed) = Engine::test_reloader();
+            *runtime.engine.lock().await = Some(engine);
+            let link = runtime.link.lock().await.clone().unwrap();
+            let marker = runtime
+                .platform
+                .resources
+                .join("native/bin/mac-hotkey.calls");
+            let (locking, context) = (runtime.clone(), link.clone());
+            let change = Transition {
+                from: runtime.snapshot().await.device_id,
+                to: peer.clone(),
+                position: Some(Point { x: 1.0, y: 500.0 }),
+            };
+            let reloader = tokio::spawn(async move {
+                reloads.recv().await.unwrap().send(Ok(())).unwrap();
+                confirmed.send_modify(|n| *n += 1);
+                while !std::fs::read_to_string(&marker).is_ok_and(|s| s.lines().count() == 2) {
+                    tokio::time::sleep(Duration::from_millis(2)).await;
+                }
+                locking
+                    .observe_edge_lock("[t] INFO: cursor locked to current computer")
+                    .await;
+                if crossed {
+                    let _ = locking.observed.send((context.id, change.clone()));
+                    // Waits for the crossing to finish, like the engine observer.
+                    tokio::spawn(async move {
+                        locking.observe_transition(&context, change).await;
+                    });
+                }
+                reloads.recv().await.unwrap().send(Ok(())).unwrap();
+                confirmed.send_modify(|n| *n += 1);
+            });
+            let started = std::time::Instant::now();
+            runtime
+                .keyboard_switch(&link, peer.clone(), Some(0.5))
+                .await
+                .unwrap();
+            assert!(started.elapsed() < Duration::from_secs(3));
+            reloader.await.unwrap();
+            assert!(!link.session.closed.is_cancelled());
+            let after = runtime.snapshot().await;
+            assert!(after.edge_locked);
+            let owner = if crossed { &peer } else { &after.device_id };
+            assert_eq!(after.active_device_id.as_ref(), Some(owner));
+            assert_eq!(runtime.keyboard_pending.load(Ordering::Acquire), 0);
+            assert_eq!(
+                std::fs::read(dir.path().join("deskflow/server.conf")).unwrap(),
+                original
+            );
+            let mut engine = runtime.engine.lock().await;
+            engine.as_mut().unwrap().stop().await.unwrap();
+            remote.close();
+        }
     }
 
     #[tokio::test]

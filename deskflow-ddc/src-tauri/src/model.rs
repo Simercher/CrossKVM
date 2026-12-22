@@ -151,6 +151,10 @@ impl Config {
     pub fn input_protocol(&self) -> crate::ddc::InputProtocol {
         self.ddc_protocol.resolve(self.ddc_auto_protocol)
     }
+    /// Only the provider of a full sharing session has edges to lock.
+    fn uses_edge_lock(&self) -> bool {
+        self.role == "host" && self.mode == OperationMode::Sharing
+    }
     pub fn validate(&self) -> Result<()> {
         ensure!(clean(&self.output_id, 128), "显示输出标识无效");
         if self.display_method == DisplayMethod::Signal {
@@ -211,7 +215,7 @@ impl Config {
                 .is_match(&self.lock_shortcut),
             "边界锁定快捷键格式无效"
         );
-        if self.role == "host" {
+        if self.uses_edge_lock() {
             ensure!(
                 self.lock_shortcut != self.shortcut,
                 "边界锁定快捷键与切换快捷键相同，请选择其他组合"
@@ -278,8 +282,9 @@ impl Config {
         );
         ensure!(
             !(platform() == "win32"
-                && (self.role == "host" || self.mode == OperationMode::DisplayOnly)
-                && (self.shortcut.ends_with("F12") || self.lock_shortcut.ends_with("F12"))),
+                && ((self.role == "host" || self.mode == OperationMode::DisplayOnly)
+                    && self.shortcut.ends_with("F12")
+                    || self.uses_edge_lock() && self.lock_shortcut.ends_with("F12"))),
             "F12 是 Windows 保留键，请选择 F10 或 F9"
         );
         Ok(())
@@ -447,6 +452,15 @@ mod tests {
         // A receiver runs with the provider's switch hotkey, so an unused local
         // lock hotkey must never keep its engine from starting.
         assert_eq!(error("client", "control+alt+F10"), None);
+        // Display-only switching has no edges to lock and hides this hotkey.
+        for unused in ["control+alt+F10", "control+alt+shift+L", "control+alt+F12"] {
+            let c = Config {
+                mode: OperationMode::DisplayOnly,
+                lock_shortcut: unused.into(),
+                ..Config::default()
+            };
+            assert!(c.validate().is_ok(), "{unused}");
+        }
     }
     #[test]
     fn old_profiles_keep_full_sharing_and_unknown_operation_modes_are_rejected() {

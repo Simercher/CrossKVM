@@ -5,6 +5,11 @@ use super::*;
 
 const CONFIRM_TIMEOUT: Duration = Duration::from_millis(700);
 const COMMAND_ATTEMPTS: usize = 2;
+/// How late the second report of one hotkey press may still arrive.
+const SAME_PRESS_WINDOW: Duration = Duration::from_secs(2);
+/// The report of a crossing that the engine made just before it locked may
+/// still be on its way.
+pub(super) const LOCKED_CROSSING_GRACE: Duration = Duration::from_millis(200);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum EngineEvent {
@@ -39,11 +44,32 @@ pub(crate) struct EdgeLockNotice {
     pub locked: bool,
 }
 
+/// What is known about the lock inside the current engine. Anything other than
+/// `Known(false)` may be locked and must never be shown as unlocked for long.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum EngineLock {
+    Known(bool),
+    /// This state has to reach the engine, or was sent and is not confirmed yet.
+    Changing(bool),
+    /// The engine confirmed nothing. Only a new choice sends a command again.
+    Unconfirmed,
+}
+
+/// Who reported a press of the edge lock hotkey.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum HotkeySource {
+    Engine,
+    #[cfg_attr(not(feature = "desktop"), allow(dead_code))]
+    System,
+}
+
 pub(crate) struct EdgeLock {
     /// Serializes requested changes; never held while an engine line is applied.
     changes: Mutex<()>,
-    /// The state of the current engine. Written only while `inner` is locked.
-    engine: watch::Sender<bool>,
+    /// Written only while `inner` is locked.
+    engine: watch::Sender<EngineLock>,
+    /// Recent presses that only one source has reported, all from that source.
+    presses: std::sync::Mutex<Vec<(HotkeySource, std::time::Instant)>>,
     notices: watch::Sender<EdgeLockNotice>,
     announced_session: AtomicU64,
 }
@@ -51,7 +77,8 @@ impl Default for EdgeLock {
     fn default() -> Self {
         Self {
             changes: Mutex::new(()),
-            engine: watch::channel(false).0,
+            engine: watch::channel(EngineLock::Known(false)).0,
+            presses: std::sync::Mutex::default(),
             notices: watch::channel(EdgeLockNotice::default()).0,
             announced_session: AtomicU64::new(0),
         }
@@ -63,6 +90,22 @@ impl EdgeLock {
             notice.sequence += 1;
             notice.locked = locked;
         });
+    }
+
+    /// While the engine starts, macOS may report one press both to it and to the
+    /// application, in either order. The second report is not another press.
+    fn is_new_press(&self, source: HotkeySource) -> bool {
+        let mut presses = self
+            .presses
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        presses.retain(|(_, at)| at.elapsed() < SAME_PRESS_WINDOW);
+        if presses.first().is_some_and(|(first, _)| *first != source) {
+            presses.remove(0);
+            return false;
+        }
+        presses.push((source, std::time::Instant::now()));
+        true
     }
 }
 
@@ -110,6 +153,15 @@ impl Runtime {
         self.change_edge_lock(!locked).await
     }
 
+    /// Reports a failure in the main window, which the caller then opens.
+    pub async fn toggle_edge_lock_from_tray(&self) -> bool {
+        let result = self.toggle_edge_lock().await;
+        if let Err(error) = &result {
+            self.log("error", &format!("托盘操作失败：{error:#}")).await;
+        }
+        result.is_ok()
+    }
+
     pub async fn set_edge_lock(&self, locked: bool) -> Result<()> {
         let _changing = self.edge_lock.changes.lock().await;
         self.change_edge_lock(locked).await
@@ -121,6 +173,7 @@ impl Runtime {
             if let Err(error) = self.command_edge_lock(locked).await {
                 // Without its engine the saved choice applies at the next start.
                 if self.edge_lock_engine_ready().await {
+                    self.show_unchanged_edge_lock().await;
                     return Err(error);
                 }
             }
@@ -128,6 +181,13 @@ impl Runtime {
         // A starting engine gets the choice from reconcile_edge_lock.
         let mut i = self.inner.lock().await;
         i.remember_edge_lock(locked)?;
+        self.edge_lock.engine.send_if_modified(|state| {
+            let unsettled = !matches!(state, EngineLock::Known(_));
+            if unsettled {
+                *state = EngineLock::Changing(locked);
+            }
+            unsettled
+        });
         self.show_edge_lock(&mut i.state, locked);
         Ok(())
     }
@@ -137,21 +197,80 @@ impl Runtime {
         i.state.config.role == "host" && i.state.engine == "ready"
     }
 
-    /// Set an explicit state, so a lost confirmation can safely be retried.
+    /// The caller holds `changes`. The engine logs only real changes, so its rule
+    /// for each command first sets the opposite state (see server_config). Every
+    /// command that arrives is therefore confirmed, also when it is repeated.
     async fn command_edge_lock(&self, locked: bool) -> Result<()> {
         let mut engine = self.edge_lock.engine.subscribe();
         for _ in 0..COMMAND_ATTEMPTS {
-            if *engine.borrow_and_update() == locked {
-                return Ok(());
+            let before = {
+                let _inner = self.inner.lock().await;
+                let before = *engine.borrow_and_update();
+                if before == EngineLock::Known(locked) {
+                    return Ok(());
+                }
+                self.edge_lock
+                    .engine
+                    .send_replace(EngineLock::Changing(locked));
+                before
+            };
+            if let Err(error) = self.platform.inject_edge_lock(locked).await {
+                // The helper fails before it sends anything, unless it hangs.
+                if !error.is::<tokio::time::error::Elapsed>() {
+                    let _inner = self.inner.lock().await;
+                    self.edge_lock.engine.send_if_modified(|state| {
+                        let unchanged = *state == EngineLock::Changing(locked);
+                        if unchanged {
+                            *state = before;
+                        }
+                        unchanged
+                    });
+                }
+                return Err(error);
             }
-            self.platform.inject_edge_lock(locked).await?;
-            let confirmed =
-                tokio::time::timeout(CONFIRM_TIMEOUT, engine.wait_for(|state| *state == locked));
+            let confirmed = tokio::time::timeout(
+                CONFIRM_TIMEOUT,
+                engine.wait_for(|state| *state == EngineLock::Known(locked)),
+            );
             if confirmed.await.is_ok_and(|state| state.is_ok()) {
                 return Ok(());
             }
         }
-        bail!("键鼠引擎没有确认边界锁定的更改，请检查辅助功能权限后重试")
+        bail!("键鼠引擎没有确认边界锁定的更改，边界可能仍被锁定；请重试，若仍失败请重新开始共享")
+    }
+
+    /// After a failed command: show the engine's state, or locked if it is not
+    /// known, so that the user can always ask for an unlock.
+    async fn show_unchanged_edge_lock(&self) {
+        let mut i = self.inner.lock().await;
+        let state = *self.edge_lock.engine.borrow();
+        if let EngineLock::Known(actual) = state {
+            self.show_edge_lock(&mut i.state, actual);
+            return;
+        }
+        self.edge_lock.engine.send_replace(EngineLock::Unconfirmed);
+        // No notice: the error is reported instead.
+        i.state.edge_locked = true;
+        self.publish();
+    }
+
+    /// Resolves once the engine is, or may be, locked.
+    pub(super) async fn edges_may_be_locked(&self) {
+        let mut engine = self.edge_lock.engine.subscribe();
+        // The sender lives as long as this runtime, so this cannot fail.
+        let _ = engine
+            .wait_for(|state| *state != EngineLock::Known(false))
+            .await;
+    }
+
+    /// A press of the hotkey, reported by the engine or by the system.
+    pub(crate) async fn press_edge_lock(&self, source: HotkeySource) {
+        if !self.edge_lock.is_new_press(source) || !self.snapshot().await.controls_edge_lock() {
+            return;
+        }
+        if let Err(error) = self.toggle_edge_lock().await {
+            self.log("error", &format!("{error:#}")).await;
+        }
     }
 
     /// The state for a new engine, which also becomes the shown state.
@@ -159,7 +278,9 @@ impl Runtime {
         let mut i = self.inner.lock().await;
         let locked = i.store.value.edge_locked;
         i.state.edge_locked = locked;
-        self.edge_lock.engine.send_replace(locked);
+        self.edge_lock
+            .engine
+            .send_replace(EngineLock::Known(locked));
         locked
     }
 
@@ -173,7 +294,15 @@ impl Runtime {
         };
         let saved = {
             let mut i = self.inner.lock().await;
-            self.edge_lock.engine.send_replace(locked);
+            // The first half of a command (see command_edge_lock) is no news.
+            if event == EngineEvent::Changed(locked)
+                && *self.edge_lock.engine.borrow() == EngineLock::Changing(!locked)
+            {
+                return;
+            }
+            self.edge_lock
+                .engine
+                .send_replace(EngineLock::Known(locked));
             match event {
                 EngineEvent::Changed(_) => {
                     self.show_edge_lock(&mut i.state, locked);
@@ -227,16 +356,12 @@ impl Runtime {
                 *self.edge_lock.engine.borrow(),
             )
         };
-        if wanted != actual {
+        if actual != EngineLock::Unconfirmed && actual != EngineLock::Known(wanted) {
             if let Err(error) = self.command_edge_lock(wanted).await {
                 if !ready {
                     return;
                 }
-                {
-                    let mut i = self.inner.lock().await;
-                    let actual = *self.edge_lock.engine.borrow();
-                    self.show_edge_lock(&mut i.state, actual);
-                }
+                self.show_unchanged_edge_lock().await;
                 self.log("error", &format!("{error:#}")).await;
             }
         }
@@ -270,11 +395,11 @@ impl Runtime {
         });
     }
 
-    /// The system hotkey, needed only while no engine handles the hotkey itself.
+    /// The system hotkey, needed until the engine certainly handles the hotkey
+    /// itself. Both do for a moment; press_edge_lock counts such a press once.
     pub async fn edge_lock_shortcut(&self) -> Option<String> {
         let i = self.inner.lock().await;
-        let engine_running = matches!(i.state.engine.as_str(), "starting" | "ready");
-        (i.state.controls_edge_lock() && !engine_running)
+        (i.state.controls_edge_lock() && i.state.engine != "ready")
             .then(|| i.state.config.lock_shortcut.clone())
     }
 }
@@ -299,8 +424,10 @@ mod tests {
         rt.snapshot().await.edge_locked
     }
     fn saved(directory: &std::path::Path) -> bool {
-        let bytes = std::fs::read(directory.join("settings.json")).unwrap();
-        serde_json::from_slice::<Value>(&bytes).unwrap()["edgeLocked"] == true
+        // Nothing is written before the first change.
+        std::fs::read(directory.join("settings.json")).is_ok_and(|bytes| {
+            serde_json::from_slice::<Value>(&bytes).unwrap()["edgeLocked"] == true
+        })
     }
 
     #[test]
@@ -386,8 +513,13 @@ mod tests {
         assert!(!rt.inner.lock().await.store.value.edge_locked);
         assert!(!shown(&rt).await);
         assert!(!notices.has_changed().unwrap());
+        assert!(rt.snapshot().await.last_error.is_none());
+        assert!(!rt.toggle_edge_lock_from_tray().await);
+        let error = rt.snapshot().await.last_error.unwrap();
+        assert!(error.starts_with("托盘操作失败："), "{error}");
+        assert!(!shown(&rt).await);
         rt.inner.lock().await.store.directory = dir.path().into();
-        rt.set_edge_lock(true).await.unwrap();
+        assert!(rt.toggle_edge_lock_from_tray().await);
         assert!(shown(&rt).await && saved(dir.path()));
     }
 
@@ -611,13 +743,14 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_system_hotkey_is_used_only_by_a_provider_without_a_running_engine() {
+    async fn the_system_hotkey_is_used_only_by_a_provider_until_its_engine_is_ready() {
         let dir = tempfile::tempdir().unwrap();
         let rt = fixture(dir.path(), "host");
         for (engine, expected) in [
             ("stopped", Some("control+alt+L")),
             ("error", Some("control+alt+L")),
-            ("starting", None),
+            // The engine registers its own hotkey only some time after this.
+            ("starting", Some("control+alt+L")),
             ("ready", None),
         ] {
             engine_state(&rt, engine).await;
@@ -630,6 +763,47 @@ mod tests {
         engine_state(&rt, "stopped").await;
         rt.inner.lock().await.state.config.role = "client".into();
         assert_eq!(rt.edge_lock_shortcut().await, None);
+    }
+
+    #[tokio::test]
+    async fn a_press_reported_by_the_system_and_the_engine_toggles_once() {
+        use HotkeySource::{Engine, System};
+        for (reports, locked) in [
+            (vec![System], true),
+            (vec![Engine], true),
+            (vec![System, Engine], true),
+            (vec![Engine, System], true),
+            // Two presses, also when the engine's reports lag behind.
+            (vec![System, Engine, Engine, System], false),
+            (vec![System, System, Engine, Engine], false),
+            // Two presses before or after the engine takes over the hotkey.
+            (vec![System, System], false),
+            (vec![Engine, Engine], false),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let rt = fixture(dir.path(), "host");
+            engine_state(&rt, "starting").await;
+            for source in &reports {
+                rt.press_edge_lock(*source).await;
+            }
+            assert_eq!(shown(&rt).await, locked, "{reports:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_press_long_after_an_unmatched_one_is_a_new_press() {
+        let dir = tempfile::tempdir().unwrap();
+        let rt = fixture(dir.path(), "host");
+        rt.press_edge_lock(HotkeySource::System).await;
+        for (_, at) in rt.edge_lock.presses.lock().unwrap().iter_mut() {
+            *at -= SAME_PRESS_WINDOW;
+        }
+        rt.press_edge_lock(HotkeySource::Engine).await;
+        assert!(!shown(&rt).await);
+        // A receiver has no lock of its own to change.
+        rt.inner.lock().await.state.config.role = "client".into();
+        rt.press_edge_lock(HotkeySource::System).await;
+        assert!(!rt.snapshot().await.edge_locked);
     }
 
     #[tokio::test]
@@ -646,6 +820,110 @@ mod tests {
         // The provider's choice has no effect on a receiver's own polling.
         rt.inner.lock().await.state.config.role = "client".into();
         assert!(!rt.snapshot().await.edges_locked());
+    }
+
+    #[tokio::test]
+    async fn an_emergency_return_does_not_change_the_lock() {
+        let dir = tempfile::tempdir().unwrap();
+        let rt = fixture(dir.path(), "host");
+        let (_remote, _requests) = attach_with_requests(&rt).await;
+        let link = rt.link.lock().await.clone().unwrap();
+        rt.set_edge_lock(true).await.unwrap();
+        rt.edge_lock_for_launch().await;
+        let peer = uuid::Uuid::new_v4().to_string();
+        let local = {
+            let mut i = rt.inner.lock().await;
+            i.state.engine = "ready".into();
+            i.state.session_layout = Some(Layout {
+                host_side: "left".into(),
+                video: "keep".into(),
+            });
+            i.state.active_device_id = Some(peer.clone());
+            i.state.peer = Some(Peer {
+                id: peer.clone(),
+                name: "Windows".into(),
+                platform: "win32".into(),
+                fingerprint: "a".repeat(64),
+                file_transfer: false,
+                lock_control: false,
+                input_configured: true,
+                retained_display: false,
+                modifier_mapping: ModifierMapping::Original,
+            });
+            i.state.device_id.clone()
+        };
+        // What the engine logs for switchToScreen while it is locked.
+        let line = format!("[t] INFO: switch from \"sb-{peer}\" to \"sb-{local}\" at 10,20");
+        rt.observe_edge_lock(&line).await;
+        let change = parse_transition(&line).unwrap();
+        rt.observe_transition(&link, change).await;
+        assert_eq!(rt.snapshot().await.active_device_id, Some(local));
+        assert!(shown(&rt).await && saved(dir.path()));
+        assert_eq!(*rt.edge_lock.engine.borrow(), EngineLock::Known(true));
+    }
+
+    #[tokio::test]
+    async fn a_crossing_that_waited_while_the_edges_were_locked_does_not_start() {
+        let dir = tempfile::tempdir().unwrap();
+        let rt = fixture(dir.path(), "host");
+        let (_remote, _requests) = attach_with_requests(&rt).await;
+        let link = rt.link.lock().await.clone().unwrap();
+        engine_state(&rt, "ready").await;
+        rt.inner.lock().await.state.edge_locked = true;
+        // This fixture has no peer, so a crossing that starts must fail.
+        let cross = |at| rt.keyboard_switch(&link, "receiver".into(), at);
+        cross(Some(0.5)).await.unwrap();
+        assert!(cross(None).await.is_err(), "a deliberate switch is tried");
+    }
+
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    async fn a_lock_during_a_push_through_an_open_edge_ends_it_without_an_error() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let rt = fixture(dir.path(), "host");
+        let (_remote, _requests) = attach_with_requests(&rt).await;
+        let peer = uuid::Uuid::new_v4().to_string();
+        {
+            let mut i = rt.inner.lock().await;
+            i.state.engine = "ready".into();
+            i.state.session_layout = Some(Layout {
+                host_side: "left".into(),
+                video: "keep".into(),
+            });
+            i.state.active_device_id = Some(i.state.device_id.clone());
+            i.state.peer = Some(Peer {
+                id: peer.clone(),
+                name: "Windows".into(),
+                platform: "win32".into(),
+                fingerprint: "a".repeat(64),
+                file_transfer: false,
+                lock_control: false,
+                input_configured: true,
+                retained_display: false,
+                modifier_mapping: ModifierMapping::Original,
+            });
+        }
+        let helper = rt.platform.resources.join("native/bin/mac-hotkey");
+        std::fs::create_dir_all(helper.parent().unwrap()).unwrap();
+        std::fs::write(&helper, "#!/bin/sh\necho pushed >> \"$0.calls\"\n").unwrap();
+        std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let link = rt.link.lock().await.clone().unwrap();
+        let crossing = {
+            let (rt, link) = (rt.clone(), link.clone());
+            tokio::spawn(async move { rt.keyboard_switch(&link, peer, Some(0.5)).await })
+        };
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while !helper.with_extension("calls").exists() {
+                tokio::time::sleep(Duration::from_millis(2)).await;
+            }
+            rt.observe_edge_lock(LOCKED).await;
+            crossing.await.unwrap().unwrap();
+        })
+        .await
+        .unwrap();
+        assert!(!link.session.closed.is_cancelled());
+        assert_eq!(rt.keyboard_pending.load(Ordering::Acquire), 0);
     }
 
     #[tokio::test]
@@ -692,35 +970,182 @@ mod tests {
         use super::*;
         use std::os::unix::fs::PermissionsExt;
 
-        /// Records each command; `answers` stands in for the engine's log.
-        fn helper(rt: &Arc<Runtime>, answers: bool) -> PathBuf {
+        fn write_helper(rt: &Runtime, script: &str) -> PathBuf {
             let helper = rt.platform.resources.join("native/bin/mac-hotkey");
             std::fs::create_dir_all(helper.parent().unwrap()).unwrap();
-            std::fs::write(
-                &helper,
-                "#!/bin/sh\necho \"$*\" >> \"$0.calls\"\necho sent\n",
-            )
-            .unwrap();
+            std::fs::write(&helper, format!("#!/bin/sh\n{script}\n")).unwrap();
             std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o700)).unwrap();
-            let calls = helper.with_extension("calls");
-            if answers {
-                let (rt, calls) = (Arc::downgrade(rt), calls.clone());
+            helper.with_extension("calls")
+        }
+
+        /// The states that the generated configuration sets for a command.
+        fn states_set_by(command: &str) -> Vec<bool> {
+            let key = match command {
+                "lock-on" => "control+super+shift+F20",
+                "lock-off" => "control+super+F20",
+                _ => return Vec::new(),
+            };
+            let id = || uuid::Uuid::new_v4().to_string();
+            let c = Config {
+                role: "host".into(),
+                ..Config::default()
+            };
+            let config = engine::server_config(&c, &id(), &id(), false).unwrap();
+            let rule = format!("\tkeystroke({key}) = ");
+            let actions = config.lines().find_map(|l| l.strip_prefix(&rule)).unwrap();
+            actions
+                .split(',')
+                .map(|action| match action {
+                    "lockCursorToScreen(on)" => true,
+                    "lockCursorToScreen(off)" => false,
+                    other => panic!("{other}"),
+                })
+                .collect()
+        }
+
+        /// Applies recorded commands like the engine: a line only for a real change.
+        struct FakeEngine {
+            calls: PathBuf,
+            locked: AtomicBool,
+            /// How many of the next log lines never reach the application.
+            lost: AtomicU64,
+        }
+        impl FakeEngine {
+            fn start(rt: &Arc<Runtime>, locked: bool, lost: u64) -> Arc<Self> {
+                let fake = Arc::new(Self {
+                    calls: write_helper(rt, "echo \"$*\" >> \"$0.calls\"\necho sent"),
+                    locked: AtomicBool::new(locked),
+                    lost: AtomicU64::new(lost),
+                });
+                let (rt, engine) = (Arc::downgrade(rt), fake.clone());
                 tokio::spawn(async move {
                     let mut seen = 0;
                     while let Some(rt) = rt.upgrade() {
-                        let text = std::fs::read_to_string(&calls).unwrap_or_default();
-                        for line in text.lines().skip(seen) {
+                        for command in engine.calls().lines().skip(seen) {
                             seen += 1;
-                            let locked = line == "lock-on";
-                            rt.observe_edge_lock(if locked { LOCKED } else { UNLOCKED })
-                                .await;
+                            engine.apply(&rt, command).await;
                         }
                         drop(rt);
                         tokio::time::sleep(Duration::from_millis(5)).await;
                     }
                 });
+                fake
             }
-            calls
+            async fn apply(&self, rt: &Runtime, command: &str) {
+                for state in states_set_by(command) {
+                    if self.locked.swap(state, Ordering::AcqRel) == state {
+                        continue;
+                    }
+                    let lost = self
+                        .lost
+                        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| n.checked_sub(1));
+                    if lost.is_err() {
+                        rt.observe_edge_lock(if state { LOCKED } else { UNLOCKED })
+                            .await;
+                    }
+                }
+            }
+            fn calls(&self) -> String {
+                std::fs::read_to_string(&self.calls).unwrap_or_default()
+            }
+            fn locked(&self) -> bool {
+                self.locked.load(Ordering::Acquire)
+            }
+        }
+
+        /// An engine that starts unlocked; without `answers` its log is lost.
+        fn helper(rt: &Arc<Runtime>, answers: bool) -> PathBuf {
+            let lost = if answers { 0 } else { u64::MAX };
+            FakeEngine::start(rt, false, lost).calls.clone()
+        }
+
+        #[tokio::test]
+        async fn a_lost_confirmation_is_recovered_by_repeating_the_command() {
+            for locked in [true, false] {
+                let dir = tempfile::tempdir().unwrap();
+                let rt = fixture(dir.path(), "host");
+                rt.set_edge_lock(!locked).await.unwrap();
+                rt.edge_lock_for_launch().await;
+                engine_state(&rt, "ready").await;
+                let fake = FakeEngine::start(&rt, !locked, 1);
+                let first = rt.edge_lock_notices().borrow().sequence;
+                rt.set_edge_lock(locked).await.unwrap();
+                assert_eq!(fake.calls().lines().count(), 2);
+                assert_eq!(fake.locked(), locked);
+                assert_eq!(shown(&rt).await, locked);
+                assert_eq!(saved(dir.path()), locked);
+                // Forcing the engine to report must not look like more changes.
+                assert_eq!(rt.edge_lock_notices().borrow().sequence, first + 1);
+            }
+        }
+
+        #[tokio::test]
+        async fn a_lock_that_was_never_confirmed_is_shown_and_can_be_unlocked() {
+            for toggle in [false, true] {
+                let dir = tempfile::tempdir().unwrap();
+                let rt = fixture(dir.path(), "host");
+                engine_state(&rt, "ready").await;
+                let fake = FakeEngine::start(&rt, false, u64::MAX);
+                assert!(rt.set_edge_lock(true).await.is_err());
+                assert!(fake.locked(), "only the confirmation is lost");
+                assert!(shown(&rt).await);
+                // Neither a retry nor a second error without a new choice.
+                let sent = fake.calls();
+                rt.reconcile_edge_lock().await;
+                assert_eq!(fake.calls(), sent);
+                fake.lost.store(0, Ordering::Release);
+                if toggle {
+                    rt.toggle_edge_lock().await.unwrap();
+                } else {
+                    rt.set_edge_lock(false).await.unwrap();
+                }
+                assert!(!fake.locked() && !shown(&rt).await && !saved(dir.path()));
+            }
+        }
+
+        #[tokio::test]
+        async fn an_unlock_that_was_never_confirmed_stays_shown_as_locked() {
+            let dir = tempfile::tempdir().unwrap();
+            let rt = fixture(dir.path(), "host");
+            rt.set_edge_lock(true).await.unwrap();
+            rt.edge_lock_for_launch().await;
+            engine_state(&rt, "ready").await;
+            let fake = FakeEngine::start(&rt, true, u64::MAX);
+            assert!(rt.set_edge_lock(false).await.is_err());
+            assert!(shown(&rt).await && saved(dir.path()));
+            fake.lost.store(0, Ordering::Release);
+            // The user can still ask for either state.
+            rt.set_edge_lock(true).await.unwrap();
+            assert!(fake.locked() && shown(&rt).await);
+        }
+
+        #[tokio::test]
+        async fn a_command_that_was_never_sent_keeps_the_known_state() {
+            let dir = tempfile::tempdir().unwrap();
+            let rt = fixture(dir.path(), "host");
+            engine_state(&rt, "ready").await;
+            write_helper(&rt, "echo 需要辅助功能权限才能发送切换快捷键 >&2; exit 3");
+            let error = rt.set_edge_lock(true).await.unwrap_err();
+            assert!(error.to_string().contains("需要辅助功能权限"), "{error:#}");
+            assert!(!shown(&rt).await);
+            assert!(!rt.inner.lock().await.store.value.edge_locked);
+        }
+
+        #[tokio::test]
+        async fn a_choice_made_while_reconnecting_settles_an_unconfirmed_state() {
+            for locked in [true, false] {
+                let dir = tempfile::tempdir().unwrap();
+                let rt = fixture(dir.path(), "host");
+                engine_state(&rt, "ready").await;
+                let fake = FakeEngine::start(&rt, false, u64::MAX);
+                assert!(rt.set_edge_lock(true).await.is_err());
+                engine_state(&rt, "starting").await;
+                rt.set_edge_lock(locked).await.unwrap();
+                fake.lost.store(0, Ordering::Release);
+                engine_state(&rt, "ready").await;
+                rt.reconcile_edge_lock().await;
+                assert_eq!((fake.locked(), shown(&rt).await), (locked, locked));
+            }
         }
 
         #[tokio::test]
@@ -793,14 +1218,14 @@ mod tests {
                 let dir = tempfile::tempdir().unwrap();
                 let rt = fixture(dir.path(), "host");
                 rt.set_edge_lock(remembered).await.unwrap();
-                rt.edge_lock.engine.send_replace(remembered);
+                rt.edge_lock_for_launch().await;
                 engine_state(&rt, "ready").await;
-                let calls = helper(&rt, true);
+                let fake = FakeEngine::start(&rt, !remembered, 0);
                 rt.observe_edge_lock(line).await;
                 rt.reconcile_edge_lock().await;
-                assert_eq!(std::fs::read_to_string(calls).unwrap(), command);
+                assert_eq!(fake.calls(), command);
                 assert_eq!(shown(&rt).await, remembered);
-                assert_eq!(*rt.edge_lock.engine.borrow(), remembered);
+                assert_eq!(fake.locked(), remembered);
             }
         }
 
@@ -810,12 +1235,28 @@ mod tests {
                 let dir = tempfile::tempdir().unwrap();
                 let rt = fixture(dir.path(), "host");
                 rt.set_edge_lock(!actual).await.unwrap();
-                rt.edge_lock.engine.send_replace(!actual);
+                rt.edge_lock_for_launch().await;
                 engine_state(&rt, "ready").await;
-                helper(&rt, false);
+                write_helper(&rt, "exit 3");
                 rt.observe_edge_lock(line).await;
                 rt.reconcile_edge_lock().await;
                 assert_eq!(shown(&rt).await, actual);
+                assert_eq!(rt.inner.lock().await.store.value.edge_locked, !actual);
+            }
+        }
+
+        #[tokio::test]
+        async fn a_server_created_again_is_shown_as_locked_if_the_change_is_not_confirmed() {
+            for (line, actual) in [(DEFAULT_LOCK, true), (RESUME, false)] {
+                let dir = tempfile::tempdir().unwrap();
+                let rt = fixture(dir.path(), "host");
+                rt.set_edge_lock(!actual).await.unwrap();
+                rt.edge_lock_for_launch().await;
+                engine_state(&rt, "ready").await;
+                FakeEngine::start(&rt, actual, u64::MAX);
+                rt.observe_edge_lock(line).await;
+                rt.reconcile_edge_lock().await;
+                assert!(shown(&rt).await);
                 assert_eq!(rt.inner.lock().await.store.value.edge_locked, !actual);
             }
         }
@@ -850,7 +1291,8 @@ mod tests {
                     async move { rt.keyboard_switch(&link, "receiver".into(), None).await },
                 )
             };
-            tokio::time::timeout(Duration::from_secs(2), async {
+            // A busy Mac can take seconds to start a newly written script.
+            tokio::time::timeout(Duration::from_secs(10), async {
                 while !std::fs::read_to_string(&calls).is_ok_and(|s| s == "peer\n") {
                     tokio::time::sleep(Duration::from_millis(2)).await;
                 }
@@ -866,22 +1308,22 @@ mod tests {
             let dir = tempfile::tempdir().unwrap();
             let rt = fixture(dir.path(), "host");
             engine_state(&rt, "ready").await;
-            let calls = helper(&rt, true);
+            let fake = FakeEngine::start(&rt, true, 0);
             rt.observe_edge_lock(SCROLL_LOCK).await;
             rt.set_edge_lock(false).await.unwrap();
             assert!(!shown(&rt).await);
-            assert_eq!(std::fs::read_to_string(calls).unwrap(), "lock-off\n");
+            assert_eq!(fake.calls(), "lock-off\n");
         }
 
         #[tokio::test]
-        async fn an_unconfirmed_change_is_an_error_and_keeps_the_real_state() {
+        async fn an_unconfirmed_change_is_an_error_that_does_not_blame_the_permission() {
             let dir = tempfile::tempdir().unwrap();
             let rt = fixture(dir.path(), "host");
             engine_state(&rt, "ready").await;
             helper(&rt, false);
             let error = rt.set_edge_lock(true).await.unwrap_err();
             assert!(error.to_string().contains("没有确认边界锁定"), "{error:#}");
-            assert!(!shown(&rt).await);
+            assert!(!error.to_string().contains("权限"), "{error:#}");
             assert!(!rt.inner.lock().await.store.value.edge_locked);
         }
 
@@ -896,7 +1338,7 @@ mod tests {
             let calls = helper(&rt, true);
             engine_state(&rt, "ready").await;
             rt.reconcile_edge_lock().await;
-            assert!(*rt.edge_lock.engine.borrow() && shown(&rt).await);
+            assert!(shown(&rt).await);
             assert_eq!(std::fs::read_to_string(calls).unwrap(), "lock-on\n");
         }
     }

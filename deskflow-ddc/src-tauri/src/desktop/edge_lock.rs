@@ -2,7 +2,10 @@
 //! lives in runtime/edge_lock.rs.
 
 use super::*;
-use crate::{i18n::pick, runtime::EdgeLockNotice};
+use crate::{
+    i18n::pick,
+    runtime::{EdgeLockNotice, HotkeySource},
+};
 
 const NOTICE_DURATION: Duration = Duration::from_secs(2);
 const SHORTCUT_POLL: Duration = Duration::from_millis(250);
@@ -40,10 +43,7 @@ pub(super) fn toggle_from_tray(app: &tauri::AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let runtime = app.state::<Arc<Runtime>>();
-        if let Err(error) = runtime.toggle_edge_lock().await {
-            runtime
-                .log("error", &format!("托盘操作失败：{error:#}"))
-                .await;
+        if !runtime.toggle_edge_lock_from_tray().await {
             show(&app);
         }
         // The system flips the check mark itself; put back the real state.
@@ -137,7 +137,10 @@ fn sync_shortcut(app: tauri::AppHandle, runtime: Arc<Runtime>) {
                 app.global_shortcut()
                     .on_shortcut(wanted.as_str(), move |_, _, event| {
                         if event.state() == ShortcutState::Pressed {
-                            tauri::async_runtime::spawn(toggle_from_shortcut(rt.clone()));
+                            let rt = rt.clone();
+                            tauri::async_runtime::spawn(async move {
+                                rt.press_edge_lock(HotkeySource::System).await;
+                            });
                         }
                     });
             match registration {
@@ -157,16 +160,6 @@ fn sync_shortcut(app: tauri::AppHandle, runtime: Arc<Runtime>) {
             let _ = app.global_shortcut().unregister(current.as_str());
         }
     });
-}
-
-async fn toggle_from_shortcut(runtime: Arc<Runtime>) {
-    // An engine that has just started handles the same key press itself.
-    if runtime.edge_lock_shortcut().await.is_none() {
-        return;
-    }
-    if let Err(error) = runtime.toggle_edge_lock().await {
-        runtime.log("error", &format!("{error:#}")).await;
-    }
 }
 
 #[cfg(test)]

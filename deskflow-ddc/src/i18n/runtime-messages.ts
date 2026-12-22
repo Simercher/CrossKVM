@@ -74,8 +74,8 @@ const exactRuntimeMessages: Record<string, string> = {
     'The edge lock hotkey is the same as the switch hotkey. Choose another combination',
   '边界锁定快捷键与锁定 Windows 接收端的快捷键相同，请选择其他组合':
     'The edge lock hotkey is the same as the hotkey that locks the Windows receiver. Choose another combination',
-  '键鼠引擎没有确认边界锁定的更改，请检查辅助功能权限后重试':
-    'The engine did not confirm the edge lock change. Check the Accessibility permission and try again',
+  '键鼠引擎没有确认边界锁定的更改，边界可能仍被锁定；请重试，若仍失败请重新开始共享':
+    'The engine did not confirm the edge lock change, so the edges may still be locked. Try again, or restart sharing if it keeps failing',
   '共享运行时，当前系统只能用快捷键更改边界锁定':
     'While sharing, this system can only change the edge lock with the hotkey',
   '控制台会话切换后无法重启服务引擎':
