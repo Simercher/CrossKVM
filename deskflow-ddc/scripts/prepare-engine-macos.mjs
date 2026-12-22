@@ -168,7 +168,7 @@ export function prepareMacCore({ root, cache, source, sourceRevision, target, ar
   )
   writeFileSync(
     join(target, 'ddc-patches/README.txt'),
-    'Modified Deskflow core: primary entry mapping, receiver visible-screen geometry and local cursor recovery, ordered primary cursor capture, unchanged-option reload suppression, transport diagnostics.\n' +
+    'Modified Deskflow core: primary entry mapping, receiver visible-screen geometry and local cursor recovery, ordered primary cursor capture, hotkey matching without Caps Lock, unchanged-option reload suppression, transport diagnostics.\n' +
       'Build recipe and all changed headers/scripts are included here. License texts are in ../licenses/.\n' +
       'Corresponding upstream source archives (verified by SHA-256):\n' +
       `- Deskflow 1.27.0 (${sourceRevision}): https://codeload.github.com/deskflow/deskflow/tar.gz/${sourceRevision} (sha256: d2a7b6686deda74095f5a8fe88826d4cdd5554f5e0a5362eec3e654098aa4191)\n` +
