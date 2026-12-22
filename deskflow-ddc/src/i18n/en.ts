@@ -122,26 +122,7 @@ export const enMessages: Record<string, string> = {
   '浏览器预览，发送文件请使用桌面 App': 'Browser preview — use the desktop app to send files',
   '正在读取连接状态…': 'Loading connection status…',
   '无法读取发送面板状态：{error}': 'Unable to read send panel status: {error}',
-  '检查更新失败，请稍后重试。': 'Update check failed. Please try again later.',
   '未知的项目链接': 'Unknown project link',
-  '无法识别版本号': 'Unrecognized version number',
-  '已取消检查': 'Update check cancelled',
-  'GitHub 暂时限制了查询，请稍后重试，或直接查看版本页面。':
-    'GitHub rate-limited the request. Try again later or open the releases page.',
-  '暂未找到公开的正式版本，请前往版本页面查看。':
-    'No public stable release found yet. Check the releases page.',
-  '查询失败（HTTP {status}），请稍后重试。':
-    'Request failed (HTTP {status}). Please try again later.',
-  '版本信息格式异常，请前往版本页面查看。':
-    'Unexpected release response format. Check the releases page.',
-  '未获取到有效的正式版本信息，请前往版本页面查看。':
-    'No valid stable release info returned. Check the releases page.',
-  '不是正式版本': 'Not a stable release',
-  '无法识别最新正式版本，请前往版本页面查看。':
-    'Could not parse the latest release version. Check the releases page.',
-  '检查更新超时，请检查网络后重试。': 'Update check timed out. Check your network and try again.',
-  '无法连接 GitHub，请检查网络后重试，或直接查看版本页面。':
-    'Cannot reach GitHub. Check your network or open the releases page.',
   '自动选源兜底需要联网共享，画面仅由快捷键或按钮切换':
     'Auto-source fallback requires network sharing with manual hotkey/button display switching',
   '控制端口和键鼠端口必须不同': 'Control port and keyboard/mouse port must be different',
@@ -836,44 +817,6 @@ export const enMessages: Record<string, string> = {
   '登录启动项尚未检测': 'Login item not checked',
   '系统登录启动项已启用': 'System login item enabled',
   '系统登录启动项未启用': 'System login item disabled',
-
-  // Update panel
-  '正在检查最新正式版…': 'Checking for latest release…',
-  '暂时无法检查更新': 'Unable to check for updates',
-  '发现新版本 v{version}': 'New version available: v{version}',
-  '当前已是最新正式版': 'You are up to date',
-  '当前版本高于最新正式版': 'Running a newer build than latest release',
-  '检查版本更新': 'Check for Updates',
-  '升级后可体验最新改进，两端请使用相同版本。':
-    'Update to get the latest fixes. Keep both computers on the same version.',
-  'GitHub 最新正式版：v{version}': 'Latest GitHub release: v{version}',
-  '点击检查，从 GitHub 获取最新正式版信息。':
-    'Click to check GitHub for the latest stable release.',
-  '正在检查…': 'Checking…',
-  '重新检查': 'Check Again',
-  '检查更新': 'Check for Updates',
-  '发布于 {date}': 'Released {date}',
-  '当前版本 v{version}': 'Current version v{version}',
-  '前往下载': 'Download Update',
-  '查看版本页面': 'View Releases',
-  '更新说明': 'Release Notes',
-  '请在桌面 App 中安装更新。': 'Open the desktop app to install updates.',
-  '安装更新失败：{error}': 'Failed to install update: {error}',
-  '安装更新失败，请前往版本页面手动下载。':
-    'Failed to install update. Please download manually from the releases page.',
-  '正在安装更新并重启…': 'Installing update & restarting…',
-  '正在下载 v{version}…': 'Downloading v{version}…',
-  '安装完成后应用将自动重启，请稍候。': 'The app will restart automatically once installation finishes.',
-  '下载并校验签名后将自动停止共享并安装更新。':
-    'After downloading and verifying the signature, sharing will stop automatically to install.',
-  '支持应用内直接下载并安装，升级后两端请保持相同版本。':
-    'Supports one-click in-app update. Keep both computers on the same version.',
-  '正在更新…': 'Updating…',
-  '立即更新': 'Install Update',
-  '更新下载进度': 'Update download progress',
-  '校验完成，正在安装…': 'Verified, installing…',
-  '已下载 {downloaded} / {total}': 'Downloaded {downloaded} / {total}',
-  '已下载 {downloaded}': 'Downloaded {downloaded}',
 
   // Windows service
   '锁屏与登录界面控制': 'Lock Screen & UAC Control',
