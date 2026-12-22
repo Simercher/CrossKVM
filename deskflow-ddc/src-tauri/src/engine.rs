@@ -20,7 +20,6 @@ pub enum Event {
     Output(String),
     Ipc(String),
     Exited(String),
-    ShortcutPressed(String),
     /// The emergency return hotkey. The engine has moved the input already.
     EmergencyReturn,
     /// The edge lock hotkey was pressed (this provider's ID) or released (the peer's).
@@ -94,12 +93,6 @@ pub fn server_config_with_edges(
         crate::model::platform(),
     )
 }
-pub fn provider_shortcut(c: &Config, platform: &str) -> bool {
-    platform == "win32"
-        && c.role == "host"
-        && (c.cross_screen_video == "manual"
-            || c.cross_screen_video == "keep" && c.layout_side != "off")
-}
 fn server_config_for_platform(
     c: &Config,
     local: &str,
@@ -125,7 +118,7 @@ fn server_config_for_platform(
     // Native edges run before the application can reject an invisible target.
     // In manual-video mode, only an independent screen is always reachable.
     // Entry into a shared-only target is coordinated by the pointer bridge
-    // after checking the picture source; explicit switch hotkeys remain bound.
+    // after checking the picture source.
     let side = c.layout_side.as_str();
     let edges = match side {
         "left" => Some(("right", "left")),
@@ -158,17 +151,6 @@ fn server_config_for_platform(
             s.into()
         }
     };
-    if provider_shortcut(c, platform) {
-        // Deskflow recognizes this before forwarding/remapping input. In the
-        // bundled engine PrimaryClient deliberately ignores fake key actions:
-        // this primary-only F24 action is a notification marker, not injection.
-        // Its action log is consumed below; application code coordinates DDC.
-        text += &format!("\tkeystroke({}) = keystroke(F24,sb-{host})\n", c.shortcut);
-    } else if c.cross_screen_video != "manual"
-        && (edges.is_none() || c.cross_screen_video != "keep")
-    {
-        text += &format!("\tkeystroke({}) = switchToNextScreen\n", chord(&c.shortcut));
-    }
     // The application has to tell this key from a push through an edge, which
     // the engine reports with the same line. Broadcasting stays off here; only
     // its unused target list changes, and the engine logs each change. The
@@ -239,15 +221,6 @@ fn server_config_for_platform(
 /// F20 is outside the user-selectable F1-F17; native/mac-hotkey.swift sends these.
 const EDGE_LOCK_ON: &str = "control+alt+shift+F20";
 const EDGE_LOCK_OFF: &str = "control+alt+F20";
-fn shortcut_marker(line: &str) -> Option<&str> {
-    let (_, message) = line.split_once("VERBOSE: ")?;
-    let host = message
-        .trim_end()
-        .strip_prefix("hotkey: keyDown(F24,:sb-")?
-        .strip_suffix(":)")?;
-    uuid::Uuid::parse_str(host).ok()?;
-    Some(host)
-}
 /// The emergency return names both computers, in the engine's own order.
 fn is_emergency_marker(line: &str) -> bool {
     let ids = line
@@ -300,12 +273,7 @@ pub(crate) fn is_socket_failure(line: &str) -> bool {
     .iter()
     .any(|message| lower.contains(message))
 }
-pub(crate) fn output_event(line: String, native_shortcut: bool) -> Option<Event> {
-    if native_shortcut {
-        if let Some(host) = shortcut_marker(&line) {
-            return Some(Event::ShortcutPressed(host.into()));
-        }
-    }
+pub(crate) fn output_event(line: String) -> Option<Event> {
     if is_emergency_marker(&line) {
         return Some(Event::EmergencyReturn);
     }
@@ -317,7 +285,7 @@ pub(crate) fn output_event(line: String, native_shortcut: bool) -> Option<Event>
         return None;
     }
     // Never publish/persist verbose key/mouse/clipboard traces. Only the fixed
-    // action above leaves the stdout drain, carrying only the provider ID.
+    // markers above leave the stdout drain, carrying no more than a computer ID.
     (!line.contains("DEBUG")
         && !line.contains("VERBOSE")
         && !line.to_lowercase().contains("clipboard"))
@@ -456,9 +424,7 @@ pub fn prepare_with_edges(
         )?
         .as_bytes(),
     )?;
-    let log_level = if provider_shortcut(c, crate::model::platform()) {
-        "VERBOSE"
-    } else if c.role == "host" && crate::model::platform() == "darwin" {
+    let log_level = if c.role == "host" && crate::model::platform() == "darwin" {
         // For the hotkey markers. Unlike VERBOSE it has no line per input event.
         "DEBUG"
     } else {
@@ -703,7 +669,6 @@ impl Engine {
         let guardian_pid = None;
         #[cfg(unix)]
         let reloaded = tokio::sync::watch::channel(0_u64).0;
-        let native_shortcut = provider_shortcut(c, crate::model::platform());
         for pipe in [
             child
                 .stdout
@@ -731,7 +696,7 @@ impl Engine {
                     if line.trim_end().ends_with("INFO: reloaded configuration") {
                         reloaded.send_modify(|revision| *revision = revision.wrapping_add(1));
                     }
-                    if let Some(event) = output_event(line, native_shortcut) {
+                    if let Some(event) = output_event(line) {
                         if tx.send(event).await.is_err() {
                             break;
                         }
@@ -1112,7 +1077,7 @@ mod tests {
         assert_eq!(peer, "control+alt+super+shift+F8");
         for chord in [host, peer] {
             let config = Config {
-                shortcut: chord.into(),
+                lock_shortcut: chord.into(),
                 ..Config::default()
             };
             assert!(config.validate().is_err());
@@ -1145,7 +1110,7 @@ mod tests {
             "alt+shift+super+",
             "control+alt+shift+super+",
         ];
-        for mode in ["manual", "keep", "follow"] {
+        for mode in ["manual", "follow"] {
             for role in ["host", "client"] {
                 for retained in [false, true] {
                     let c = Config {
@@ -1224,17 +1189,14 @@ mod tests {
         let (a, b) = (uuid::Uuid::new_v4(), uuid::Uuid::new_v4());
         let line = |rest: &str| format!("[2026-12-23T10:00:00] DEBUG: {rest}");
         let marker = line(&format!("keyboard broadcasting off: :sb-{a}:sb-{b}:"));
-        assert!(matches!(
-            output_event(marker, false),
-            Some(Event::EmergencyReturn)
-        ));
+        assert!(matches!(output_event(marker), Some(Event::EmergencyReturn)));
         for other in [
             format!("keyboard broadcasting on: :sb-{a}:sb-{b}:"),
             "keyboard broadcasting off: :sb-x:sb-y:".into(),
             format!("keyboard broadcasting off: :sb-{a}:sb-{b}:sb-{b}:"),
             "event: key down".into(),
         ] {
-            assert!(output_event(line(&other), false).is_none(), "{other}");
+            assert!(output_event(line(&other)).is_none(), "{other}");
         }
         // The first step of the key has the form of the edge lock marker.
         let one = line(&format!("keyboard broadcasting off: :sb-{a}:"));
@@ -1284,7 +1246,7 @@ mod tests {
                         }
                         target = next;
                         let line = format!("[t] DEBUG: keyboard broadcasting off: {target}");
-                        match output_event(line, false) {
+                        match output_event(line) {
                             Some(Event::EmergencyReturn) => seen.push(Key::Return),
                             Some(Event::EdgeLockPressed(id)) if &id == local => {
                                 seen.push(Key::Lock);
@@ -1371,11 +1333,11 @@ mod tests {
         }
     }
     #[test]
-    fn windows_provider_observation_consumes_only_the_video_chord_and_preserves_transfer_rules() {
+    fn no_hotkey_switches_computers_and_the_transfer_and_return_rules_stay() {
         let local = uuid::Uuid::new_v4().to_string();
         let peer = uuid::Uuid::new_v4().to_string();
         for platform in ["win32", "darwin", "linux"] {
-            for mode in ["manual", "keep", "follow"] {
+            for mode in ["manual", "follow"] {
                 for side in ["off", "left", "right", "top", "bottom"] {
                     let c = Config {
                         role: "host".into(),
@@ -1383,27 +1345,23 @@ mod tests {
                         cross_screen_video: mode.into(),
                         ..Config::default()
                     };
-                    let observing = platform == "win32"
-                        && (mode == "manual" || mode == "keep" && side != "off");
-                    let config = server_config_for_platform(
-                        &c,
-                        &local,
-                        &peer,
-                        false,
-                        ProviderEdges::default(),
-                        platform,
-                    )
-                    .unwrap();
-                    assert_eq!(
-                        config.contains(" = keystroke(F24,"),
-                        observing,
-                        "{platform}/{mode}/{side}"
-                    );
-                    if observing {
-                        assert!(config.contains(&format!(
-                            "keystroke({}) = keystroke(F24,sb-{local})",
-                            c.shortcut
-                        )));
+                    let rules = |c: &Config| {
+                        let edges = ProviderEdges::default();
+                        server_config_for_platform(c, &local, &peer, false, edges, platform)
+                            .unwrap()
+                    };
+                    let config = rules(&c);
+                    let receiver = Config {
+                        role: "client".into(),
+                        ..c.clone()
+                    };
+                    for config in [&config, &rules(&receiver)] {
+                        for removed in ["F10", "F24", "switchToNextScreen"] {
+                            assert!(
+                                !config.contains(removed),
+                                "{platform}/{mode}/{side}/{removed}"
+                            );
+                        }
                     }
                     let (host, client) = transfer_shortcuts(platform);
                     let native_chord = |chord: &str| {
@@ -1419,39 +1377,28 @@ mod tests {
                             native_chord(key)
                         )));
                     }
-                    assert_eq!(
-                        config.contains("switchToNextScreen"),
-                        mode != "manual" && (side == "off" || mode != "keep")
-                    );
-                    let receiver = Config {
-                        role: "client".into(),
-                        ..c
-                    };
-                    assert!(!provider_shortcut(&receiver, platform));
+                    assert!(config.contains(&format!(
+                        "keystroke({}) = ",
+                        native_chord("control+alt+Escape")
+                    )));
+                    assert!(config
+                        .contains(&format!("keystroke({}) = ", native_chord("control+alt+l"))));
                 }
             }
         }
     }
     #[test]
-    fn only_the_primary_f24_action_can_emit_a_shortcut_notification() {
+    fn key_and_clipboard_traces_never_leave_the_engine_output() {
         let host = "11111111-1111-1111-1111-111111111111";
-        let marker = format!("[2026-11-06T06:03:57] VERBOSE: hotkey: keyDown(F24,:sb-{host}:)");
-        assert!(
-            matches!(output_event(marker.clone(), true), Some(Event::ShortcutPressed(id)) if id == host)
-        );
-        assert!(output_event(marker, false).is_none());
         for message in [
-            format!("VERBOSE: hotkey: keyUp(F24,:sb-{host}:)"),
-            format!("VERBOSE: hotkey: keyDown(F23,:sb-{host}:)"),
-            format!("VERBOSE: hotkey: keyDown(F24,:sb-{host}:sb-other:)"),
-            "VERBOSE: hotkey: keyDown(F24,:sb-invalid:)".into(),
+            format!("VERBOSE: hotkey: keyDown(F24,:sb-{host}:)"),
             "VERBOSE: onKeyDown id=65 mask=0x0000 button=0x001e lang=en".into(),
             "DEBUG: clipboard data".into(),
         ] {
-            assert!(output_event(message, true).is_none());
+            assert!(output_event(message).is_none());
         }
         assert!(matches!(
-            output_event("INFO: connected".into(), true),
+            output_event("INFO: connected".into()),
             Some(Event::Output(_))
         ));
     }
@@ -1466,10 +1413,7 @@ mod tests {
             "ddc win dropped post-warp delta +1920,+920",
         ] {
             let line = format!("[2026-11-18T15:11:17.804] INFO: {message}");
-            assert!(matches!(
-                output_event(line.clone(), false),
-                Some(Event::Output(_))
-            ));
+            assert!(matches!(output_event(line.clone()), Some(Event::Output(_))));
             assert_eq!(is_input_entry(&line), message == "entering computer");
             assert_eq!(
                 is_transport_diagnostic(&line),
@@ -1486,7 +1430,7 @@ mod tests {
             assert!(!is_transport_diagnostic(line));
             assert!(!is_input_entry(line));
             if !line.starts_with("INFO: ddc") {
-                assert!(output_event(line.into(), false).is_none());
+                assert!(output_event(line.into()).is_none());
             }
         }
         assert!(is_socket_failure("NOTE: EOF violates TLS protocol"));
@@ -1607,12 +1551,11 @@ mod tests {
         let pair = |a: &str, b: &str| (Some(a.to_owned()), Some(b.to_owned()));
         for (role, video, retained, delay, expected) in [
             ("host", "manual", "", 300, pair("true", "300")),
-            ("host", "keep", "", 2000, pair("true", "2000")),
+            ("host", "manual", "", 2000, pair("true", "2000")),
             ("host", "follow", "internal", 300, pair("true", "300")),
             ("host", "follow", "", 0, pair("false", "0")),
             // The application's own edge poll drives the engine edge here.
             ("host", "manual", "internal", 300, pair("false", "300")),
-            ("host", "keep", "internal", 300, pair("false", "300")),
             ("client", "follow", "", 300, (None, None)),
         ] {
             let (enabled, value, rules) = written(role, video, retained, delay);
@@ -1735,16 +1678,14 @@ mod tests {
     fn only_the_edge_lock_marker_leaves_the_debug_output() {
         let id = uuid::Uuid::new_v4().to_string();
         let marker = format!("[2026-12-23T00:00:00] DEBUG: keyboard broadcasting off: :sb-{id}:");
-        assert!(
-            matches!(output_event(marker, false), Some(Event::EdgeLockPressed(found)) if found == id)
-        );
+        assert!(matches!(output_event(marker), Some(Event::EdgeLockPressed(found)) if found == id));
         for message in [
             format!("DEBUG: keyboard broadcasting on: :sb-{id}:"),
             "DEBUG: keyboard broadcasting off: :sb-invalid:".into(),
             "DEBUG: keyboard broadcasting off: ".into(),
             "DEBUG: active sides: left (0x01)".into(),
         ] {
-            assert!(output_event(message, false).is_none());
+            assert!(output_event(message).is_none());
         }
     }
     #[test]
@@ -1851,7 +1792,7 @@ mod tests {
             uuid::Uuid::new_v4().to_string(),
             uuid::Uuid::new_v4().to_string(),
         );
-        for video in ["follow", "keep", "manual"] {
+        for video in ["follow", "manual"] {
             let c = Config {
                 role: "host".into(),
                 cross_screen_video: video.into(),
@@ -1876,17 +1817,15 @@ mod tests {
     #[test]
     fn locked_edge_pushes_never_leave_the_engine_output() {
         let line = |message: &str| format!("[2026-12-23T00:00:00] INFO: {message}");
-        assert!(output_event(
-            line("cursor is locked to computer, check scroll lock key"),
-            false
-        )
-        .is_none());
+        assert!(
+            output_event(line("cursor is locked to computer, check scroll lock key")).is_none()
+        );
         for kept in [
             "cursor locked to current computer",
             "cursor unlocked from current computer",
             "scroll lock is on, locking cursor to computer",
         ] {
-            assert!(output_event(line(kept), false).is_some(), "{kept}");
+            assert!(output_event(line(kept)).is_some(), "{kept}");
         }
     }
     #[test]
@@ -1927,7 +1866,7 @@ mod tests {
     #[test]
     fn rejects_certificate_and_config_injection() {
         let c = Config {
-            shortcut: "bad\nend".into(),
+            lock_shortcut: "bad\nend".into(),
             ..Config::default()
         };
         assert!(server_config(
@@ -1944,25 +1883,25 @@ mod tests {
         assert_eq!(identity(dir.path()).unwrap(), identity(dir.path()).unwrap());
     }
     #[test]
-    fn manual_mode_disables_invisible_edges_and_does_not_bind_the_video_shortcut() {
+    fn manual_mode_disables_invisible_edges() {
         let host = uuid::Uuid::new_v4().to_string();
         let peer = uuid::Uuid::new_v4().to_string();
         for side in ["left", "right", "top", "bottom"] {
             let mut c = Config {
                 layout_side: side.into(),
+                cross_screen_video: "manual".into(),
                 ..Config::default()
             };
             let config = server_config(&c, &host, &peer, false).unwrap();
             assert!(!config.contains(" = sb-"));
-            assert!(!config.contains("switchToNextScreen"));
             assert!(config.contains("switchToScreen"));
             c.retained_display_id = "internal".into();
             let config = server_config(&c, &host, &peer, false).unwrap();
             assert!(config.contains(" = sb-"));
-            assert!(!config.contains("switchToNextScreen"));
         }
         let c = Config {
             layout_side: "left".into(),
+            cross_screen_video: "manual".into(),
             ..Config::default()
         };
         assert!(server_config(&c, &host, &peer, true)
@@ -2120,7 +2059,7 @@ mod tests {
                         } else {
                             (client_retained, host_retained)
                         };
-                        for mode in ["manual", "keep", "follow"] {
+                        for mode in ["manual", "follow"] {
                             let config = server_config(
                                 &Config {
                                     role: role.into(),

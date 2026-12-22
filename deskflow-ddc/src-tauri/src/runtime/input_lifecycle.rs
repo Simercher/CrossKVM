@@ -122,7 +122,7 @@ impl Runtime {
             && s.connected
             && s.engine == "ready"
             && !self.command_pending.load(Ordering::Acquire)
-            && keep_mode(s)
+            && input_only_edges(s)
             && s.display_status != "uncertain"
             && s.peer
                 .as_ref()
@@ -141,7 +141,7 @@ impl Runtime {
         if !cfg!(target_os = "macos")
             || s.config.role != "client"
             || !s.config.deskflow_path.is_empty()
-            || !keep_mode(s)
+            || !input_only_edges(s)
             || !self.system_events.ready()
             || !*self.topology_ready.borrow()
             || (s.display_status != "uncertain"
@@ -240,7 +240,7 @@ mod tests {
     ) {
         for role in ["host", "client"] {
             for method in [DisplayMethod::Ddc, DisplayMethod::Signal] {
-                for video in ["manual", "keep", "follow"] {
+                for video in ["manual", "follow"] {
                     let dir = tempfile::tempdir().unwrap();
                     let (rt, remote) = setup(dir.path(), role, method, video).await;
                     let link = rt.link.lock().await.clone().unwrap();
@@ -331,76 +331,74 @@ mod tests {
     async fn disconnect_cancels_pending_input_then_reconnect_allows_the_same_peer_again() {
         use std::os::unix::fs::PermissionsExt;
         for method in [DisplayMethod::Ddc, DisplayMethod::Signal] {
-            for video in ["manual", "keep"] {
-                let dir = tempfile::tempdir().unwrap();
-                let (rt, remote) = setup(dir.path(), "host", method, video).await;
-                let link = rt.link.lock().await.clone().unwrap();
-                let before = rt.snapshot().await;
-                let helper = rt.platform.resources.join("native/bin/mac-hotkey");
-                std::fs::create_dir_all(helper.parent().unwrap()).unwrap();
-                std::fs::write(
-                    &helper,
-                    "#!/bin/sh\necho \"$*\" >> \"$0.calls\"\necho accepted\n",
-                )
-                .unwrap();
-                std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o700)).unwrap();
-                let calls = helper.with_extension("calls");
-                let waiter = {
-                    let rt = rt.clone();
-                    let link = link.clone();
-                    let local = before.device_id.clone();
-                    tokio::spawn(async move { rt.keyboard_switch(&link, local, None).await })
-                };
-                tokio::time::timeout(Duration::from_secs(2), async {
-                    while !std::fs::read_to_string(&calls).is_ok_and(|s| s.ends_with('\n')) {
-                        tokio::time::sleep(Duration::from_millis(2)).await;
-                    }
-                })
-                .await
-                .unwrap();
-                rt.engine_connection_changed(&link, "connectionState=Listening")
-                    .await;
-                assert!(tokio::time::timeout(Duration::from_secs(1), waiter)
-                    .await
-                    .unwrap()
-                    .unwrap()
-                    .is_err());
-                assert_eq!(rt.keyboard_pending.load(Ordering::Acquire), 0);
-                rt.engine_connection_changed(&link, "connectionState=Connected")
-                    .await;
-                let target = before.peer.as_ref().unwrap().id.clone();
-                let waiter = {
-                    let rt = rt.clone();
-                    let link = link.clone();
-                    let target = target.clone();
-                    tokio::spawn(async move { rt.keyboard_switch(&link, target, None).await })
-                };
-                tokio::time::timeout(Duration::from_secs(2), async {
-                    while !std::fs::read_to_string(&calls)
-                        .is_ok_and(|s| s.ends_with('\n') && s.lines().count() == 2)
-                    {
-                        tokio::time::sleep(Duration::from_millis(2)).await;
-                    }
-                })
-                .await
-                .unwrap();
-                rt.observe_transition(
-                    &link,
-                    Transition {
-                        from: before.device_id,
-                        to: target.clone(),
-                        position: None,
-                    },
-                )
+            let dir = tempfile::tempdir().unwrap();
+            let (rt, remote) = setup(dir.path(), "host", method, "manual").await;
+            let link = rt.link.lock().await.clone().unwrap();
+            let before = rt.snapshot().await;
+            let helper = rt.platform.resources.join("native/bin/mac-hotkey");
+            std::fs::create_dir_all(helper.parent().unwrap()).unwrap();
+            std::fs::write(
+                &helper,
+                "#!/bin/sh\necho \"$*\" >> \"$0.calls\"\necho accepted\n",
+            )
+            .unwrap();
+            std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o700)).unwrap();
+            let calls = helper.with_extension("calls");
+            let waiter = {
+                let rt = rt.clone();
+                let link = link.clone();
+                let local = before.device_id.clone();
+                tokio::spawn(async move { rt.keyboard_switch(&link, local, None).await })
+            };
+            tokio::time::timeout(Duration::from_secs(2), async {
+                while !std::fs::read_to_string(&calls).is_ok_and(|s| s.ends_with('\n')) {
+                    tokio::time::sleep(Duration::from_millis(2)).await;
+                }
+            })
+            .await
+            .unwrap();
+            rt.engine_connection_changed(&link, "connectionState=Listening")
                 .await;
-                waiter.await.unwrap().unwrap();
-                let after = rt.snapshot().await;
-                assert_eq!(after.active_device_id, Some(target));
-                assert_eq!(after.display_device_id, before.display_device_id);
-                assert_eq!(after.display_status, before.display_status);
-                assert!(!after.switching);
-                remote.close();
-            }
+            assert!(tokio::time::timeout(Duration::from_secs(1), waiter)
+                .await
+                .unwrap()
+                .unwrap()
+                .is_err());
+            assert_eq!(rt.keyboard_pending.load(Ordering::Acquire), 0);
+            rt.engine_connection_changed(&link, "connectionState=Connected")
+                .await;
+            let target = before.peer.as_ref().unwrap().id.clone();
+            let waiter = {
+                let rt = rt.clone();
+                let link = link.clone();
+                let target = target.clone();
+                tokio::spawn(async move { rt.keyboard_switch(&link, target, None).await })
+            };
+            tokio::time::timeout(Duration::from_secs(2), async {
+                while !std::fs::read_to_string(&calls)
+                    .is_ok_and(|s| s.ends_with('\n') && s.lines().count() == 2)
+                {
+                    tokio::time::sleep(Duration::from_millis(2)).await;
+                }
+            })
+            .await
+            .unwrap();
+            rt.observe_transition(
+                &link,
+                Transition {
+                    from: before.device_id,
+                    to: target.clone(),
+                    position: None,
+                },
+            )
+            .await;
+            waiter.await.unwrap().unwrap();
+            let after = rt.snapshot().await;
+            assert_eq!(after.active_device_id, Some(target));
+            assert_eq!(after.display_device_id, before.display_device_id);
+            assert_eq!(after.display_status, before.display_status);
+            assert!(!after.switching);
+            remote.close();
         }
     }
 
@@ -463,61 +461,58 @@ mod tests {
 
     #[tokio::test]
     async fn receiver_shape_follows_picture_not_input_owner_and_skips_helper_warps() {
-        for video in ["manual", "keep"] {
-            for method in [DisplayMethod::Ddc, DisplayMethod::Signal] {
-                let dir = tempfile::tempdir().unwrap();
-                let (rt, remote) = setup(dir.path(), "client", method, video).await;
-                let s = rt.snapshot().await;
-                let file = dir.path().join("deskflow/receiver-route.json");
-                let read =
-                    || serde_json::from_slice::<Value>(&std::fs::read(&file).unwrap()).unwrap();
-                for owner in [s.device_id.clone(), "receiver".into()] {
-                    let mut state = s.clone();
-                    state.active_device_id = Some(owner);
-                    rt.update_receiver_route(&state).unwrap();
-                    assert_eq!(read()["enabled"], true);
-                    assert_eq!(read()["bounds"], json!(s.cursor_displays[0].bounds));
-                }
-                // No helper exists: native entry must not start a delayed warp.
-                rt.land(1).await.unwrap();
-                for reason in [
-                    "picture",
-                    "host",
-                    "external",
-                    "follow",
-                    "missing",
-                    "disconnected",
-                ] {
-                    let mut state = s.clone();
-                    match reason {
-                        "picture" => state.display_device_id = Some(state.device_id.clone()),
-                        "host" => state.config.role = "host".into(),
-                        "external" => state.config.deskflow_path = "custom-core".into(),
-                        "follow" => state.session_layout.as_mut().unwrap().video = "follow".into(),
-                        "missing" => state.config.retained_display_id = "missing".into(),
-                        _ => state.connected = false,
-                    }
-                    rt.update_receiver_route(&state).unwrap();
-                    assert_eq!(read()["enabled"], false, "{reason}");
-                }
-                let mut unknown = s.clone();
-                unknown.display_status = "uncertain".into();
-                unknown.display_device_id = None;
-                rt.update_receiver_route(&unknown).unwrap();
-                assert_eq!(read()["enabled"], true, "independent screen stays visible");
-                rt.topology_ready.send_replace(false);
-                rt.update_receiver_route(&s).unwrap();
-                assert_eq!(read()["enabled"], false);
-                rt.topology_ready.send_replace(true);
-                rt.update_receiver_route(&s).unwrap();
+        for method in [DisplayMethod::Ddc, DisplayMethod::Signal] {
+            let dir = tempfile::tempdir().unwrap();
+            let (rt, remote) = setup(dir.path(), "client", method, "manual").await;
+            let s = rt.snapshot().await;
+            let file = dir.path().join("deskflow/receiver-route.json");
+            let read = || serde_json::from_slice::<Value>(&std::fs::read(&file).unwrap()).unwrap();
+            for owner in [s.device_id.clone(), "receiver".into()] {
+                let mut state = s.clone();
+                state.active_device_id = Some(owner);
+                rt.update_receiver_route(&state).unwrap();
                 assert_eq!(read()["enabled"], true);
-                let mut panels = s.cursor_displays.clone();
-                panels[0].bounds.x = -1512.0;
-                rt.apply_topology(rt.epoch.load(Ordering::Acquire), panels)
-                    .await;
-                assert_eq!(read()["bounds"]["x"], -1512.0);
-                remote.close();
+                assert_eq!(read()["bounds"], json!(s.cursor_displays[0].bounds));
             }
+            // No helper exists: native entry must not start a delayed warp.
+            rt.land(1).await.unwrap();
+            for reason in [
+                "picture",
+                "host",
+                "external",
+                "follow",
+                "missing",
+                "disconnected",
+            ] {
+                let mut state = s.clone();
+                match reason {
+                    "picture" => state.display_device_id = Some(state.device_id.clone()),
+                    "host" => state.config.role = "host".into(),
+                    "external" => state.config.deskflow_path = "custom-core".into(),
+                    "follow" => state.session_layout.as_mut().unwrap().video = "follow".into(),
+                    "missing" => state.config.retained_display_id = "missing".into(),
+                    _ => state.connected = false,
+                }
+                rt.update_receiver_route(&state).unwrap();
+                assert_eq!(read()["enabled"], false, "{reason}");
+            }
+            let mut unknown = s.clone();
+            unknown.display_status = "uncertain".into();
+            unknown.display_device_id = None;
+            rt.update_receiver_route(&unknown).unwrap();
+            assert_eq!(read()["enabled"], true, "independent screen stays visible");
+            rt.topology_ready.send_replace(false);
+            rt.update_receiver_route(&s).unwrap();
+            assert_eq!(read()["enabled"], false);
+            rt.topology_ready.send_replace(true);
+            rt.update_receiver_route(&s).unwrap();
+            assert_eq!(read()["enabled"], true);
+            let mut panels = s.cursor_displays.clone();
+            panels[0].bounds.x = -1512.0;
+            rt.apply_topology(rt.epoch.load(Ordering::Acquire), panels)
+                .await;
+            assert_eq!(read()["bounds"]["x"], -1512.0);
+            remote.close();
         }
     }
 }

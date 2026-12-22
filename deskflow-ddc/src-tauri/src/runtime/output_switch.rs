@@ -12,23 +12,13 @@ pub struct RestoreRequest {
     pub token: uuid::Uuid,
 }
 
-fn resolve_target(state: &Snapshot, requested: Option<String>) -> Result<String> {
+fn ensure_known_target(state: &Snapshot, target: &str) -> Result<()> {
     let peer = &state.peer.as_ref().context("另一台电脑尚未连接")?.id;
-    let target = match requested {
-        Some(target) => target,
-        None => match state.display_device_id.as_deref() {
-            Some(source) if source == state.device_id => peer.clone(),
-            Some(source) if source == peer => state.device_id.clone(),
-            _ => bail!(
-                "无法查询显示器当前输入；请先用明确目标的切换按钮选择画面，切换完成后再使用切换快捷键"
-            ),
-        },
-    };
     ensure!(
-        target == state.device_id || &target == peer,
+        target == state.device_id || target == peer,
         "无效的切换目标"
     );
-    Ok(target)
+    Ok(())
 }
 
 fn validate_keyboard_owner(state: &Snapshot, target: &str) -> Result<()> {
@@ -264,7 +254,7 @@ impl Runtime {
     pub(super) async fn command_output_switch(
         self: &Arc<Self>,
         link: &Arc<Link>,
-        requested: Option<String>,
+        target: String,
     ) -> Result<()> {
         let _command = self
             .commands
@@ -279,7 +269,7 @@ impl Runtime {
             self.display_recovery.lock().await.pending().is_none(),
             "刚唤醒或显示连接发生变化，正在恢复输出并重新连接，请稍后重试"
         );
-        let target = resolve_target(&s, requested)?;
+        ensure_known_target(&s, &target)?;
         let protection = self.switch_protection.enter(Some(&target))?;
         let source = if target == s.device_id {
             s.peer.as_ref().unwrap().id.clone()
@@ -784,9 +774,7 @@ mod tests {
                 operations
             });
             let link = runtime.link.lock().await.clone().unwrap();
-            let result = runtime
-                .command_output_switch(&link, Some(local.clone()))
-                .await;
+            let result = runtime.command_output_switch(&link, local.clone()).await;
             let state = runtime.snapshot().await;
             if fail {
                 assert!(result.is_err());
@@ -801,7 +789,7 @@ mod tests {
                 assert_eq!(state.last_display_device_id.as_ref(), Some(&local));
                 // A completed record must not block an immediate explicit retry.
                 runtime
-                    .command_output_switch(&link, Some(local.clone()))
+                    .command_output_switch(&link, local.clone())
                     .await
                     .unwrap();
                 assert_ne!(
@@ -824,7 +812,7 @@ mod tests {
     }
 
     #[test]
-    fn unknown_source_requires_explicit_target_instead_of_guessing() {
+    fn only_the_two_connected_computers_are_switch_targets() {
         let mut s = super::super::tests::snapshot();
         s.peer = Some(Peer {
             id: "receiver".into(),
@@ -837,14 +825,11 @@ mod tests {
             retained_display: false,
             modifier_mapping: ModifierMapping::Original,
         });
-        s.display_device_id = None;
-        assert!(resolve_target(&s, None).is_err());
-        assert_eq!(
-            resolve_target(&s, Some("receiver".into())).unwrap(),
-            "receiver"
-        );
-        assert!(resolve_target(&s, Some("stranger".into())).is_err());
-        s.display_device_id = Some("receiver".into());
-        assert_eq!(resolve_target(&s, None).unwrap(), s.device_id);
+        for source in [None, Some("receiver".to_owned())] {
+            s.display_device_id = source;
+            assert!(ensure_known_target(&s, "receiver").is_ok());
+            assert!(ensure_known_target(&s, &s.device_id).is_ok());
+            assert!(ensure_known_target(&s, "stranger").is_err());
+        }
     }
 }

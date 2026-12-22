@@ -12,7 +12,12 @@ import type { Snapshot } from '../src/shared/types'
 const token = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
 function makeState(): Snapshot {
   return {
-    config: { ...defaultConfig('本机'), displayMethod: 'signal', outputId: 'external' },
+    config: {
+      ...defaultConfig('本机'),
+      displayMethod: 'signal',
+      outputId: 'external',
+      crossScreenVideo: 'manual',
+    },
     platform: 'darwin',
     deviceId: 'local',
     addresses: [],
@@ -64,11 +69,7 @@ describe('experimental output fallback', () => {
     expect(configSchema.safeParse(signal).success).toBe(true)
     expect(configSchema.safeParse({ ...signal, localInput: 0, peerInput: 0 }).success).toBe(true)
     expect(displayMappingValid(signal)).toBe(true)
-    for (const change of [
-      { mode: 'display-only' },
-      { crossScreenVideo: 'follow' },
-      { crossScreenVideo: 'keep' },
-    ])
+    for (const change of [{ mode: 'display-only' }, { crossScreenVideo: 'follow' }])
       expect(configSchema.safeParse({ ...signal, ...change }).success).toBe(false)
     expect(displayMappingValid({ ...signal, outputId: '' })).toBe(false)
   })

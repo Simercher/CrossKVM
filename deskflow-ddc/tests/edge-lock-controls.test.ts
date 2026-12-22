@@ -150,7 +150,7 @@ describe('edge lock controls', () => {
   })
 
   it('does not save a hotkey that is already used', () => {
-    const { onAction, save } = openSettings(defaultConfig('desktop').shortcut)
+    const { onAction, save } = openSettings('control+alt+shift+L')
     expect(save?.disabled).toBe(true)
     save?.onClick?.()
     expect(onAction).not.toHaveBeenCalled()

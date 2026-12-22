@@ -47,14 +47,13 @@ export interface Config {
   ddcAutoProtocol: InputProtocol
   localInput: number | null
   peerInput: number | null
-  shortcut: string
   lockShortcut: string
   modifierMapping: ModifierMapping
   windowsSecureInput: boolean
   clipboard: boolean
   clipboardMegabytes: number
   layoutSide: 'off' | ScreenSide
-  crossScreenVideo: 'manual' | 'follow' | 'keep'
+  crossScreenVideo: 'follow' | 'manual'
   retainedDisplayId: string
   switchDelayMs: number
 }

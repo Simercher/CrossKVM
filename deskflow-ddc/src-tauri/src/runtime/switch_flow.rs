@@ -121,7 +121,12 @@ impl Runtime {
         }
         self.publish();
     }
-    pub(super) async fn attempt_display_input(&self, link: &Link, source: &str, target: &str) -> Result<()> {
+    pub(super) async fn attempt_display_input(
+        &self,
+        link: &Link,
+        source: &str,
+        target: &str,
+    ) -> Result<()> {
         self.trace(
             "display.writeRequested",
             json!({"source":source,"target":target}),
@@ -252,7 +257,7 @@ impl Runtime {
             .as_ref()
             .is_some_and(|l| l.video == "manual");
         // Only outside follow mode can input move without the shared picture.
-        let lands = retained && (manual || keep_mode(&s));
+        let lands = retained && manual;
         let explicit = self.command_pending.load(Ordering::Acquire)
             && self
                 .switch_protection
@@ -273,7 +278,7 @@ impl Runtime {
                 || (protected
                     && !explicit
                     && !lands
-                    && (!(manual || keep_mode(&s))
+                    && (!manual
                         || s.display_status == "uncertain"
                         || destination.as_ref() != Some(&change.to)))
             {
@@ -288,7 +293,6 @@ impl Runtime {
                 crate::switching::decide(crate::switching::Policy {
                     explicit,
                     manual,
-                    keep: keep_mode(&s),
                     target_retained: retained,
                     video_source: s.display_device_id.as_deref(),
                     target: &change.to,
@@ -525,7 +529,7 @@ impl Runtime {
                 retained
                     || (s.display_status != "uncertain"
                         && s.display_device_id.as_ref() == Some(&target)),
-                "目标没有可见屏幕，请使用快捷键或按钮切换画面"
+                "目标没有可见屏幕，请使用按钮或托盘菜单切换画面"
             );
         }
         ensure!(
@@ -693,13 +697,6 @@ impl Runtime {
         link: &Arc<Link>,
         target: String,
     ) -> Result<()> {
-        self.command_switch_target(link, Some(target)).await
-    }
-    pub(super) async fn command_switch_target(
-        self: &Arc<Self>,
-        link: &Arc<Link>,
-        target: Option<String>,
-    ) -> Result<()> {
         if self.session_uses_signal(link).await {
             self.remind_signal_source(&self.snapshot().await);
             return self.command_output_switch(link, target).await;
@@ -708,34 +705,11 @@ impl Runtime {
             .commands
             .try_lock()
             .map_err(|_| anyhow::anyhow!("正在切换，请稍后"))?;
-        let protection = self.switch_protection.enter(target.as_deref())?;
+        let protection = self.switch_protection.enter(Some(&target))?;
         ensure!(self.current(link), "共享会话已结束");
         let recovery = self.display_recovery.lock().await.pending();
-        // Only a toggle needs to know the picture, to find its direction. Even
-        // that goes without it after a command that could not be confirmed.
-        let unconfirmed = |s: &Snapshot| s.display_status == "uncertain" || self.picture_unknown(s);
         let s = self.snapshot().await;
-        if let Some(token) = recovery.filter(|_| target.is_none() && !unconfirmed(&s)) {
-            let _effects = self.effects.lock().await;
-            self.prepare_resumed_switch(link, token).await?;
-        }
-        let s = self.snapshot().await;
-        let unconfirmed = unconfirmed(&s);
-        let toggled_from = if unconfirmed {
-            &s.active_device_id
-        } else {
-            &s.display_device_id
-        };
-        // Resolve toggles at the provider using the last picture command. With
-        // an unconfirmed picture the input shows where the user is.
-        let target = match target {
-            Some(target) => target,
-            None if toggled_from.as_ref() == Some(&s.device_id) => {
-                s.peer.as_ref().context("对端未连接")?.id.clone()
-            }
-            None => s.device_id.clone(),
-        };
-        protection.target(&target);
+        let unconfirmed = s.display_status == "uncertain" || self.picture_unknown(&s);
         self.trace("switch.command", json!({"target":target,"active":s.active_device_id,"display":s.display_device_id,"session":link.id})).await;
         ensure!(
             unconfirmed || recovery.is_some() || s.display_device_id.is_some(),
@@ -818,7 +792,7 @@ impl Runtime {
     }
     pub async fn switch_to(self: &Arc<Self>, local: bool) -> Result<()> {
         if self.snapshot().await.config.mode == OperationMode::DisplayOnly {
-            return self.switch_display_only(Some(local)).await;
+            return self.switch_display_only(local).await;
         }
         let link = self
             .link
@@ -840,29 +814,6 @@ impl Runtime {
         } else {
             link.session
                 .request("switch", json!(target), Duration::from_secs(60))
-                .await
-                .map(|_| ())
-        }
-    }
-    pub async fn toggle(self: &Arc<Self>) -> Result<()> {
-        if self.snapshot().await.config.mode == OperationMode::DisplayOnly {
-            return self.switch_display_only(None).await;
-        }
-        let s = self.snapshot().await;
-        if s.config.role != "host" {
-            self.remind_signal_source(&s);
-        }
-        let link = self
-            .link
-            .lock()
-            .await
-            .clone()
-            .context("另一台电脑尚未连接")?;
-        if s.config.role == "host" {
-            self.command_switch_target(&link, None).await
-        } else {
-            link.session
-                .request("toggle", Value::Null, Duration::from_secs(60))
                 .await
                 .map(|_| ())
         }
@@ -966,177 +917,158 @@ mod tests {
 
     #[tokio::test]
     async fn automatic_edges_preserve_ddc_policy_and_never_use_the_manual_gate() {
-        for mode in ["keep", "follow"] {
-            for target_local in [false, true] {
-                for retained in [false, true] {
-                    for side in ["left", "right", "top", "bottom"] {
-                        let directory = tempfile::tempdir().unwrap();
-                        let runtime =
-                            super::super::pointer_bridge::tests::fixture(directory.path(), "host");
-                        let local = runtime.snapshot().await.device_id;
-                        let peer = uuid::Uuid::new_v4().to_string();
-                        let (source, target) = if target_local {
-                            (peer.clone(), local.clone())
+        for target_local in [false, true] {
+            for retained in [false, true] {
+                for side in ["left", "right", "top", "bottom"] {
+                    let directory = tempfile::tempdir().unwrap();
+                    let runtime =
+                        super::super::pointer_bridge::tests::fixture(directory.path(), "host");
+                    let local = runtime.snapshot().await.device_id;
+                    let peer = uuid::Uuid::new_v4().to_string();
+                    let (source, target) = if target_local {
+                        (peer.clone(), local.clone())
+                    } else {
+                        (local.clone(), peer.clone())
+                    };
+                    {
+                        let mut i = runtime.inner.lock().await;
+                        i.state.engine = "ready".into();
+                        i.state.session_layout = Some(Layout {
+                            host_side: side.into(),
+                            video: "follow".into(),
+                        });
+                        i.state.config.layout_side = side.into();
+                        i.state.config.cross_screen_video = "follow".into();
+                        i.state.config.retained_display_id = if !target_local || retained {
+                            "internal".into()
                         } else {
-                            (local.clone(), peer.clone())
+                            String::new()
                         };
-                        let writes = mode == "follow" || !retained;
-                        {
-                            let mut i = runtime.inner.lock().await;
-                            i.state.engine = "ready".into();
-                            i.state.session_layout = Some(Layout {
-                                host_side: side.into(),
-                                video: mode.into(),
-                            });
-                            i.state.config.layout_side = side.into();
-                            i.state.config.cross_screen_video = mode.into();
-                            i.state.config.retained_display_id = if !target_local || retained {
-                                "internal".into()
-                            } else {
-                                String::new()
-                            };
-                            i.state.config.display_id = "external".into();
-                            i.state.config.local_input = Some(3);
-                            i.state.config.peer_input = Some(1);
-                            i.state.active_device_id = Some(source.clone());
-                            i.state.display_device_id = Some(source.clone());
-                            i.state.last_display_device_id = Some(source.clone());
-                            i.state.peer = Some(Peer {
-                                id: peer,
-                                name: "Receiver".into(),
-                                platform: "win32".into(),
-                                fingerprint: "a".repeat(64),
-                                file_transfer: false,
-                                lock_control: false,
-                                input_configured: true,
-                                retained_display: !target_local && retained,
-                                modifier_mapping: ModifierMapping::Original,
-                            });
-                        }
-                        // No engine/reloader is installed. Automatic modes must
-                        // use their ordinary native links, never the manual gate.
-                        let config = directory.path().join("deskflow/server.conf");
-                        std::fs::create_dir_all(config.parent().unwrap()).unwrap();
-                        std::fs::write(&config, "unchanged automatic layout").unwrap();
-                        let native = runtime.platform.resources.join("native/bin");
-                        std::fs::create_dir_all(&native).unwrap();
-                        let input = native.join("mac-hotkey");
-                        let ddc = runtime.platform.mac_ddc_helper();
-                        for (path, script) in [
+                        i.state.config.display_id = "external".into();
+                        i.state.config.local_input = Some(3);
+                        i.state.config.peer_input = Some(1);
+                        i.state.active_device_id = Some(source.clone());
+                        i.state.display_device_id = Some(source.clone());
+                        i.state.last_display_device_id = Some(source.clone());
+                        i.state.peer = Some(Peer {
+                            id: peer,
+                            name: "Receiver".into(),
+                            platform: "win32".into(),
+                            fingerprint: "a".repeat(64),
+                            file_transfer: false,
+                            lock_control: false,
+                            input_configured: true,
+                            retained_display: !target_local && retained,
+                            modifier_mapping: ModifierMapping::Original,
+                        });
+                    }
+                    // No engine/reloader is installed. Automatic modes must
+                    // use their ordinary native links, never the manual gate.
+                    let config = directory.path().join("deskflow/server.conf");
+                    std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+                    std::fs::write(&config, "unchanged automatic layout").unwrap();
+                    let native = runtime.platform.resources.join("native/bin");
+                    std::fs::create_dir_all(&native).unwrap();
+                    let input = native.join("mac-hotkey");
+                    let ddc = runtime.platform.mac_ddc_helper();
+                    for (path, script) in [
                             (&input, "#!/bin/sh\ncase \"$1\" in\nhost|pointer) echo \"$*\" >> \"$0.calls\"; echo sent ;;\n*) exit 9 ;;\nesac\n"),
                             (&ddc, "#!/bin/sh\ntest \"$1\" = display && test \"$2\" = external && test \"$3\" = set && test \"$4\" = input || exit 9\ncase \"$5\" in 1|3) ;; *) exit 9 ;; esac\necho \"$*\" >> \"$0.calls\"\n"),
                         ] {
                             std::fs::write(path, script).unwrap();
                             std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)).unwrap();
                         }
-                        let (remote, mut requests) =
-                            super::super::pointer_bridge::tests::attach_with_requests(&runtime)
-                                .await;
-                        let link = runtime.link.lock().await.clone().unwrap();
-                        let replying = remote.clone();
-                        let received = Arc::new(AtomicU64::new(0));
-                        let count = received.clone();
-                        let destination = target.clone();
-                        let receiver = tokio::spawn(async move {
-                            while let Some(next) = requests.recv().await {
-                                if let Incoming::Request {
-                                    id,
-                                    method,
-                                    payload,
-                                } = next
-                                {
-                                    if writes {
-                                        // Both endpoints receive one fixed
-                                        // target, whichever endpoint is first.
-                                        assert_eq!(method, "set-input");
-                                        assert_eq!(payload, json!(destination));
-                                    } else {
-                                        assert!(!target_local, "Local independent-screen landing uses the local helper");
-                                        assert_eq!(method, "land-pointer");
-                                        assert!(payload.is_null());
-                                    }
-                                    count.fetch_add(1, Ordering::AcqRel);
-                                    replying.reply(id, Ok(json!(true))).await.unwrap();
-                                }
+                    let (remote, mut requests) =
+                        super::super::pointer_bridge::tests::attach_with_requests(&runtime).await;
+                    let link = runtime.link.lock().await.clone().unwrap();
+                    let replying = remote.clone();
+                    let received = Arc::new(AtomicU64::new(0));
+                    let count = received.clone();
+                    let destination = target.clone();
+                    let receiver = tokio::spawn(async move {
+                        while let Some(next) = requests.recv().await {
+                            if let Incoming::Request {
+                                id,
+                                method,
+                                payload,
+                            } = next
+                            {
+                                // Both endpoints receive one fixed
+                                // target, whichever endpoint is first.
+                                assert_eq!(method, "set-input");
+                                assert_eq!(payload, json!(destination));
+                                count.fetch_add(1, Ordering::AcqRel);
+                                replying.reply(id, Ok(json!(true))).await.unwrap();
                             }
-                        });
-                        let observing = runtime.clone();
-                        let context = link.clone();
-                        let marker = input.with_extension("calls");
-                        let from = source.clone();
-                        let to = target.clone();
-                        let observer = tokio::spawn(async move {
-                            tokio::time::timeout(Duration::from_secs(3), async {
-                                while !marker.exists() {
-                                    tokio::time::sleep(Duration::from_millis(5)).await;
-                                }
-                            })
-                            .await
-                            .unwrap();
-                            observing
-                                .observe_transition(
-                                    &context,
-                                    Transition {
-                                        from,
-                                        to,
-                                        position: Some(Point { x: 1.0, y: 300.0 }),
-                                    },
-                                )
-                                .await;
-                        });
-                        runtime
-                            .keyboard_switch(&link, target.clone(), Some(0.4))
-                            .await
-                            .unwrap();
-                        observer.await.unwrap();
-                        let state = runtime.snapshot().await;
-                        assert_eq!(
-                            state.active_device_id,
-                            Some(target.clone()),
-                            "{mode}/{side}/{target_local}/{retained}"
-                        );
-                        assert_eq!(
-                            state.display_device_id,
-                            Some(if writes { target } else { source })
-                        );
-                        assert!(!state.switching);
-                        assert_eq!(state.display_status, "commanded");
-                        assert_eq!(ddc.with_extension("calls").exists(), writes);
-                        if writes {
-                            assert_eq!(
-                                std::fs::read_to_string(ddc.with_extension("calls"))
-                                    .unwrap()
-                                    .trim(),
-                                format!(
-                                    "display external set input {}",
-                                    if target_local { 3 } else { 1 }
-                                )
-                            );
                         }
-                        assert_eq!(
-                            received.load(Ordering::Acquire),
-                            u64::from(writes || !target_local)
-                        );
-                        let calls = std::fs::read_to_string(input.with_extension("calls")).unwrap();
-                        let calls: Vec<_> = calls.lines().collect();
-                        // This fixture has just one visible Mac panel. Native
-                        // entry is already on it; do not issue a second warp.
-                        assert_eq!(calls.len(), 1);
-                        assert_eq!(
-                            calls[0].split_whitespace().next().unwrap(),
-                            if target_local { "host" } else { "pointer" }
-                        );
-                        assert_eq!(
-                            std::fs::read_to_string(config).unwrap(),
-                            "unchanged automatic layout"
-                        );
-                        assert!(runtime.engine.lock().await.is_none());
-                        assert!(!runtime.command_pending.load(Ordering::Acquire));
-                        assert_eq!(runtime.keyboard_pending.load(Ordering::Acquire), 0);
-                        remote.close();
-                        receiver.abort();
-                        let _ = receiver.await;
-                    }
+                    });
+                    let observing = runtime.clone();
+                    let context = link.clone();
+                    let marker = input.with_extension("calls");
+                    let from = source.clone();
+                    let to = target.clone();
+                    let observer = tokio::spawn(async move {
+                        tokio::time::timeout(Duration::from_secs(3), async {
+                            while !marker.exists() {
+                                tokio::time::sleep(Duration::from_millis(5)).await;
+                            }
+                        })
+                        .await
+                        .unwrap();
+                        observing
+                            .observe_transition(
+                                &context,
+                                Transition {
+                                    from,
+                                    to,
+                                    position: Some(Point { x: 1.0, y: 300.0 }),
+                                },
+                            )
+                            .await;
+                    });
+                    runtime
+                        .keyboard_switch(&link, target.clone(), Some(0.4))
+                        .await
+                        .unwrap();
+                    observer.await.unwrap();
+                    let state = runtime.snapshot().await;
+                    assert_eq!(
+                        state.active_device_id,
+                        Some(target.clone()),
+                        "{side}/{target_local}/{retained}"
+                    );
+                    assert_eq!(state.display_device_id, Some(target));
+                    assert!(!state.switching);
+                    assert_eq!(state.display_status, "commanded");
+                    assert_eq!(
+                        std::fs::read_to_string(ddc.with_extension("calls"))
+                            .unwrap()
+                            .trim(),
+                        format!(
+                            "display external set input {}",
+                            if target_local { 3 } else { 1 }
+                        )
+                    );
+                    assert_eq!(received.load(Ordering::Acquire), 1);
+                    let calls = std::fs::read_to_string(input.with_extension("calls")).unwrap();
+                    let calls: Vec<_> = calls.lines().collect();
+                    // This fixture has just one visible Mac panel. Native
+                    // entry is already on it; do not issue a second warp.
+                    assert_eq!(calls.len(), 1);
+                    assert_eq!(
+                        calls[0].split_whitespace().next().unwrap(),
+                        if target_local { "host" } else { "pointer" }
+                    );
+                    assert_eq!(
+                        std::fs::read_to_string(config).unwrap(),
+                        "unchanged automatic layout"
+                    );
+                    assert!(runtime.engine.lock().await.is_none());
+                    assert!(!runtime.command_pending.load(Ordering::Acquire));
+                    assert_eq!(runtime.keyboard_pending.load(Ordering::Acquire), 0);
+                    remote.close();
+                    receiver.abort();
+                    let _ = receiver.await;
                 }
             }
         }

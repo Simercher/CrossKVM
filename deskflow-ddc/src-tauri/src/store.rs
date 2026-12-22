@@ -33,8 +33,31 @@ pub struct Store {
     pub value: Stored,
     pub pairing: String,
 }
+/// Adapts a saved `config` object of an older version. `keep` is mapped by `Config`.
+fn upgrade_config(config: &mut serde_json::Value) {
+    let Some(config) = config.as_object_mut() else {
+        return;
+    };
+    // The hotkey that switched between the computers was removed.
+    config.remove("shortcut");
+    if !config.contains_key("crossScreenVideo") {
+        // Signal Switch works only while edges hand over the input alone.
+        let signal = config.get("displayMethod").is_some_and(|m| m == "signal");
+        let video = if signal {
+            "manual".into()
+        } else {
+            Config::default().cross_screen_video
+        };
+        config.insert("crossScreenVideo".into(), video.into());
+    }
+}
 fn decode_settings(bytes: &[u8]) -> Result<Stored> {
-    let mut value: Stored = serde_json::from_slice(bytes).context("配置损坏；未覆盖原文件")?;
+    const DAMAGED: &str = "配置损坏；未覆盖原文件";
+    let mut raw: serde_json::Value = serde_json::from_slice(bytes).context(DAMAGED)?;
+    if let Some(config) = raw.get_mut("config") {
+        upgrade_config(config);
+    }
+    let mut value: Stored = serde_json::from_value(raw).context(DAMAGED)?;
     ensure!([2, 3].contains(&value.version), "配置版本不支持");
     value.config.validate()?;
     ensure!(
@@ -47,11 +70,7 @@ fn decode_settings(bytes: &[u8]) -> Result<Stored> {
                 && p.local_input != p.peer_input),
         "显示器历史配置无效；未覆盖原文件"
     );
-    if value.version == 2 {
-        // Apply the safer default once; preserve identity, pairing and layout.
-        value.config.cross_screen_video = "manual".into();
-        value.version = 3;
-    }
+    value.version = 3;
     Ok(value)
 }
 fn prepare_identity(directory: &Path, value: &Stored) -> Result<()> {
@@ -74,10 +93,7 @@ impl Store {
                 let old: serde_json::Value = serde_json::from_slice(&bytes)?;
                 if old["version"] == 2 {
                     atomic_write(
-                        &directory.join(format!(
-                            "settings-before-manual-video-{}.json",
-                            Uuid::new_v4()
-                        )),
+                        &directory.join(format!("settings-before-v3-{}.json", Uuid::new_v4())),
                         &bytes,
                     )?;
                 }
@@ -152,10 +168,10 @@ impl Store {
         let bytes = fs::read(file)?;
         ensure!(bytes.len() < 256 * 1024, "配置文件过大");
         let disk: serde_json::Value = serde_json::from_slice(&bytes)?;
-        let mut c: Config =
-            serde_json::from_value(disk["config"].clone()).context("旧配置格式无效")?;
+        let mut config = disk["config"].clone();
+        upgrade_config(&mut config);
+        let c: Config = serde_json::from_value(config).context("旧配置格式无效")?;
         c.validate()?;
-        c.cross_screen_video = "manual".into();
         let backup = self
             .directory
             .join(format!("settings-before-import-{}.json", Uuid::new_v4()));
@@ -357,41 +373,99 @@ mod tests {
             .unwrap()
             .contains("unreadable"));
     }
+    /// A made-up profile from before the switch hotkey and `keep` were removed.
+    fn older_settings() -> serde_json::Value {
+        serde_json::json!({
+            "version": 3, "id": Uuid::new_v4(),
+            "config": {
+                "displayMethod": "ddc", "outputId": "", "mode": "sharing",
+                "deviceName": "Desk", "role": "host", "peerAddress": "pc.local",
+                "fallbackIps": ["192.0.2.7"], "controlPort": 50001, "deskflowPort": 50002,
+                "deskflowPath": "", "displayId": "display", "ddcProtocol": "auto",
+                "ddcAutoProtocol": "standard", "localInput": 17, "peerInput": 15,
+                "shortcut": "control+alt+shift+F9", "lockShortcut": "control+alt+K",
+                "modifierMapping": "common", "windowsSecureInput": true, "clipboard": false,
+                "clipboardMegabytes": 9, "layoutSide": "left", "crossScreenVideo": "manual",
+                "retainedDisplayId": "internal", "switchDelayMs": 700,
+            },
+            "ddcProfiles": [],
+            "trustedPeer": {"id": Uuid::new_v4(), "fingerprint": "a".repeat(64)},
+            "lastVerifiedAddress": "192.0.2.8", "edgeLocked": true,
+        })
+    }
+    fn decoded(value: &serde_json::Value) -> serde_json::Value {
+        let settings = decode_settings(&serde_json::to_vec(value).unwrap()).unwrap();
+        serde_json::to_value(settings).unwrap()
+    }
     #[test]
-    fn migrates_preview_edge_policy_once_without_changing_identity_or_layout() {
-        for mode in ["follow", "keep"] {
-            let original = Stored {
-                version: 2,
-                ddc_profiles: vec![],
-                startup: crate::startup::Preferences::default(),
-                id: Uuid::new_v4(),
-                config: Config {
-                    cross_screen_video: mode.into(),
-                    layout_side: "left".into(),
-                    retained_display_id: "internal".into(),
-                    ..Config::default()
-                },
-                trusted_peer: Some(Pin {
-                    id: Uuid::new_v4(),
-                    fingerprint: "a".repeat(64),
-                }),
-                last_verified_address: Some("192.168.1.8".parse().unwrap()),
-                edge_locked: false,
+    fn settings_with_the_removed_switch_hotkey_load_with_everything_else_unchanged() {
+        for version in [2, 3] {
+            // A value that was never valid cannot stop the settings from loading.
+            for shortcut in ["control+alt+shift+F9", "unknown"] {
+                let mut old = older_settings();
+                old["version"] = version.into();
+                old["config"]["shortcut"] = shortcut.into();
+                let loaded = decoded(&old);
+                let mut expected = old.clone();
+                expected["version"] = 3.into();
+                expected["config"]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("shortcut");
+                expected["startup"] = loaded["startup"].clone();
+                assert_eq!(loaded, expected);
+                assert_eq!(decoded(&loaded), loaded);
+            }
+        }
+        let mut unknown = older_settings();
+        unknown["config"]["surprise"] = true.into();
+        assert!(decode_settings(&serde_json::to_vec(&unknown).unwrap()).is_err());
+    }
+    #[test]
+    fn settings_get_the_default_picture_mode_unless_input_only_was_saved_or_is_required() {
+        for version in [2, 3] {
+            for (saved, method, loaded) in [
+                (Some("keep"), "ddc", "follow"),
+                (Some("follow"), "ddc", "follow"),
+                (Some("manual"), "ddc", "manual"),
+                (None, "ddc", "follow"),
+                (None, "peer-ddc", "follow"),
+                (Some("manual"), "signal", "manual"),
+                (None, "signal", "manual"),
+            ] {
+                let mut old = older_settings();
+                old["version"] = version.into();
+                let config = old["config"].as_object_mut().unwrap();
+                config.insert("displayMethod".into(), method.into());
+                match saved {
+                    Some(video) => config.insert("crossScreenVideo".into(), video.into()),
+                    None => config.remove("crossScreenVideo"),
+                };
+                assert_eq!(
+                    decoded(&old)["config"]["crossScreenVideo"],
+                    loaded,
+                    "{version}/{saved:?}/{method}"
+                );
+            }
+        }
+    }
+    #[test]
+    fn imported_settings_follow_the_same_rules_as_saved_ones() {
+        let dir = tempfile::tempdir().unwrap();
+        for (saved, loaded) in [("keep", "follow"), ("manual", "manual")] {
+            let mut old = older_settings();
+            old["config"]["crossScreenVideo"] = saved.into();
+            let file = dir.path().join("legacy.json");
+            fs::write(&file, serde_json::to_vec(&old).unwrap()).unwrap();
+            let mut store = Store {
+                directory: dir.path().join("new"),
+                value: unpaired(),
+                pairing: new_pairing(),
             };
-            let mut migrated = decode_settings(&serde_json::to_vec(&original).unwrap()).unwrap();
-            assert_eq!(migrated.version, 3);
-            assert_eq!(migrated.config.cross_screen_video, "manual");
-            assert_eq!(migrated.config.layout_side, "left");
-            assert_eq!(migrated.config.retained_display_id, "internal");
-            assert_eq!(migrated.id, original.id);
-            assert_eq!(migrated.trusted_peer, original.trusted_peer);
-            assert_eq!(
-                migrated.last_verified_address,
-                original.last_verified_address
-            );
-            migrated.config.cross_screen_video = mode.into();
-            let reloaded = decode_settings(&serde_json::to_vec(&migrated).unwrap()).unwrap();
-            assert_eq!(reloaded.config.cross_screen_video, mode);
+            store.import_legacy_config(&file).unwrap();
+            assert_eq!(store.value.config.cross_screen_video, loaded);
+            assert_eq!(store.value.config.lock_shortcut, "control+alt+K");
+            assert_eq!(store.value.config.switch_delay_ms, 700);
         }
     }
 }

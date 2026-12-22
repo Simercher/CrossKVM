@@ -80,7 +80,6 @@ pub struct Config {
     pub ddc_auto_protocol: crate::ddc::InputProtocol,
     pub local_input: Option<u16>,
     pub peer_input: Option<u16>,
-    pub shortcut: String,
     /// Locks or unlocks switching at the screen edge. Used by the provider only.
     #[serde(default = "default_lock_shortcut")]
     pub lock_shortcut: String,
@@ -91,6 +90,7 @@ pub struct Config {
     pub clipboard: bool,
     pub clipboard_megabytes: u8,
     pub layout_side: String,
+    #[serde(deserialize_with = "cross_screen_video")]
     pub cross_screen_video: String,
     pub retained_display_id: String,
     /// How long the pointer must rest on a screen edge before switching.
@@ -104,6 +104,15 @@ fn default_switch_delay_ms() -> u16 {
 }
 fn default_lock_shortcut() -> String {
     "control+alt+L".into()
+}
+/// Older settings and v0.5.0 peers may still contain `keep`, which became `follow`.
+fn cross_screen_video<'de, D: serde::Deserializer<'de>>(value: D) -> Result<String, D::Error> {
+    let video = String::deserialize(value)?;
+    Ok(if video == "keep" {
+        "follow".into()
+    } else {
+        video
+    })
 }
 /// Fixed hotkey that locks the Windows receiver's session (runtime/system_control.rs).
 const LOCK_PEER_SHORTCUT: &str = "control+alt+shift+L";
@@ -131,14 +140,13 @@ impl Default for Config {
             ddc_auto_protocol: Default::default(),
             local_input: None,
             peer_input: None,
-            shortcut: "control+alt+F10".into(),
             lock_shortcut: default_lock_shortcut(),
             modifier_mapping: ModifierMapping::Original,
             windows_secure_input: false,
             clipboard: true,
             clipboard_megabytes: 4,
             layout_side: "off".into(),
-            cross_screen_video: "manual".into(),
+            cross_screen_video: "follow".into(),
             retained_display_id: String::new(),
             switch_delay_ms: default_switch_delay_ms(),
         }
@@ -164,7 +172,7 @@ impl Config {
             );
             ensure!(
                 self.cross_screen_video == "manual",
-                "自动选源兜底仅允许快捷键或按钮切换画面"
+                "自动选源兜底仅允许按钮或托盘菜单切换画面"
             );
         } else if self.display_method == DisplayMethod::PeerDdc {
             ensure!(
@@ -206,20 +214,11 @@ impl Config {
             "剪贴板大小无效"
         );
         ensure!(
-            regex::Regex::new(r"^control\+alt\+(shift\+)?F([1-9]|1[0-7])$")?
-                .is_match(&self.shortcut),
-            "快捷键格式无效"
-        );
-        ensure!(
             regex::Regex::new(r"^control\+alt\+(shift\+)?([A-Z]|F([1-9]|1[0-7]))$")?
                 .is_match(&self.lock_shortcut),
             "边界锁定快捷键格式无效"
         );
         if self.uses_edge_lock() {
-            ensure!(
-                self.lock_shortcut != self.shortcut,
-                "边界锁定快捷键与切换快捷键相同，请选择其他组合"
-            );
             ensure!(
                 self.lock_shortcut != LOCK_PEER_SHORTCUT,
                 "边界锁定快捷键与锁定 Windows 接收端的快捷键相同，请选择其他组合"
@@ -230,7 +229,7 @@ impl Config {
             "布局无效"
         );
         ensure!(
-            ["manual", "keep", "follow"].contains(&self.cross_screen_video.as_str()),
+            ["follow", "manual"].contains(&self.cross_screen_video.as_str()),
             "画面模式无效"
         );
         ensure!(
@@ -282,10 +281,9 @@ impl Config {
         );
         ensure!(
             !(platform() == "win32"
-                && ((self.role == "host" || self.mode == OperationMode::DisplayOnly)
-                    && self.shortcut.ends_with("F12")
-                    || self.uses_edge_lock() && self.lock_shortcut.ends_with("F12"))),
-            "F12 是 Windows 保留键，请选择 F10 或 F9"
+                && self.uses_edge_lock()
+                && self.lock_shortcut.ends_with("F12")),
+            "F12 是 Windows 保留键，请选择其他组合"
         );
         Ok(())
     }
@@ -295,6 +293,9 @@ pub struct Pin {
     pub id: uuid::Uuid,
     pub fingerprint: String,
 }
+/// No hotkey switches between the computers any more, but v0.5.0 rejects an
+/// identity without a valid one.
+pub const PEER_SHORTCUT: &str = "control+alt+F10";
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Identity {
@@ -317,6 +318,7 @@ pub struct Identity {
     pub role: String,
     pub local_input: u16,
     pub peer_input: u16,
+    /// Only for v0.5.0 peers: always `PEER_SHORTCUT` here, and unused when received.
     pub shortcut: String,
     #[serde(default)]
     pub modifier_mapping: ModifierMapping,
@@ -325,6 +327,7 @@ pub struct Identity {
     pub deskflow_port: u16,
     pub layout_version: u8,
     pub layout_side: String,
+    #[serde(deserialize_with = "cross_screen_video")]
     pub cross_screen_video: String,
     pub retained_display: bool,
 }
@@ -364,7 +367,6 @@ impl Identity {
             role: self.role.clone(),
             local_input: Some(self.local_input),
             peer_input: Some(self.peer_input),
-            shortcut: self.shortcut.clone(),
             modifier_mapping: self.modifier_mapping,
             clipboard_megabytes: self.clipboard_megabytes,
             deskflow_port: self.deskflow_port,
@@ -441,19 +443,17 @@ mod tests {
                 "{invalid}"
             );
         }
-        assert_eq!(
-            error("host", "control+alt+F10").as_deref(),
-            Some("边界锁定快捷键与切换快捷键相同，请选择其他组合")
-        );
+        // Free since no hotkey switches between the computers.
+        assert_eq!(error("host", "control+alt+F10"), None);
         assert_eq!(
             error("host", "control+alt+shift+L").as_deref(),
             Some("边界锁定快捷键与锁定 Windows 接收端的快捷键相同，请选择其他组合")
         );
-        // A receiver runs with the provider's switch hotkey, so an unused local
-        // lock hotkey must never keep its engine from starting.
-        assert_eq!(error("client", "control+alt+F10"), None);
+        // A receiver does not use its lock hotkey, so it must never keep its
+        // engine from starting.
+        assert_eq!(error("client", "control+alt+shift+L"), None);
         // Display-only switching has no edges to lock and hides this hotkey.
-        for unused in ["control+alt+F10", "control+alt+shift+L", "control+alt+F12"] {
+        for unused in ["control+alt+shift+L", "control+alt+F12"] {
             let c = Config {
                 mode: OperationMode::DisplayOnly,
                 lock_shortcut: unused.into(),
@@ -461,6 +461,95 @@ mod tests {
             };
             assert!(c.validate().is_ok(), "{unused}");
         }
+    }
+    /// What v0.5.0 requires of an identity: it has no default for these fields,
+    /// and it checks the two values below.
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    #[allow(dead_code)]
+    struct IdentityV050 {
+        #[serde(default)]
+        display_method: DisplayMethod,
+        #[serde(default)]
+        output_protocol: u8,
+        #[serde(default)]
+        file_protocol: u8,
+        #[serde(default)]
+        clipboard_file_protocol: u8,
+        #[serde(default)]
+        lock_control: bool,
+        #[serde(default)]
+        app_version: String,
+        id: uuid::Uuid,
+        name: String,
+        platform: String,
+        fingerprint: String,
+        role: String,
+        local_input: u16,
+        peer_input: u16,
+        shortcut: String,
+        #[serde(default)]
+        modifier_mapping: ModifierMapping,
+        clipboard: bool,
+        clipboard_megabytes: u8,
+        deskflow_port: u16,
+        layout_version: u8,
+        layout_side: String,
+        cross_screen_video: String,
+        retained_display: bool,
+    }
+    fn identity_from_v050(video: &str) -> serde_json::Value {
+        serde_json::json!({
+            "displayMethod": "ddc", "outputProtocol": 1, "fileProtocol": 1,
+            "clipboardFileProtocol": 1, "lockControl": true,
+            "appVersion": env!("CARGO_PKG_VERSION"), "id": uuid::Uuid::new_v4(),
+            "name": "PC", "platform": "win32", "fingerprint": "a".repeat(64),
+            "role": "client", "localInput": 15, "peerInput": 17,
+            "shortcut": "control+alt+F9", "modifierMapping": "original",
+            "clipboard": true, "clipboardMegabytes": 4, "deskflowPort": 24801,
+            "layoutVersion": 1, "layoutSide": "left", "crossScreenVideo": video,
+            "retainedDisplay": true,
+        })
+    }
+    #[test]
+    fn a_v050_peer_is_understood_and_understands_what_it_gets_back() {
+        for (sent, kept) in [
+            ("keep", "follow"),
+            ("follow", "follow"),
+            ("manual", "manual"),
+        ] {
+            let received = identity_from_v050(sent);
+            let identity: Identity = serde_json::from_value(received.clone()).unwrap();
+            identity.validate().unwrap();
+            assert_eq!(identity.cross_screen_video, kept);
+            let answer = serde_json::to_value(&identity).unwrap();
+            let keys = |value: &serde_json::Value| {
+                let object = value.as_object().unwrap();
+                object.keys().cloned().collect::<Vec<_>>()
+            };
+            assert_eq!(keys(&answer), keys(&received));
+            let old: IdentityV050 = serde_json::from_value(answer).unwrap();
+            assert_eq!(old.shortcut, "control+alt+F9");
+            assert!(["manual", "keep", "follow"].contains(&old.cross_screen_video.as_str()));
+        }
+        let unknown = serde_json::from_value::<Identity>(identity_from_v050("other")).unwrap();
+        assert!(unknown.validate().is_err());
+    }
+    #[test]
+    fn edges_switch_the_picture_by_default_and_keep_is_read_as_follow() {
+        assert_eq!(Config::default().cross_screen_video, "follow");
+        let mut value = serde_json::to_value(Config::default()).unwrap();
+        for (saved, loaded) in [("keep", "follow"), ("manual", "manual")] {
+            value["crossScreenVideo"] = saved.into();
+            let config: Config = serde_json::from_value(value.clone()).unwrap();
+            config.validate().unwrap();
+            assert_eq!(config.cross_screen_video, loaded);
+        }
+        let keep = Config {
+            cross_screen_video: "keep".into(),
+            ..Config::default()
+        };
+        assert!(keep.validate().is_err());
     }
     #[test]
     fn old_profiles_keep_full_sharing_and_unknown_operation_modes_are_rejected() {
@@ -483,7 +572,7 @@ mod tests {
         assert!(serde_json::from_value::<Config>(value).is_err());
     }
     #[test]
-    fn receiver_registers_the_translated_video_shortcut_in_both_directions() {
+    fn receiver_registers_the_translated_shortcut_in_both_directions() {
         for (source, target) in [
             ("darwin", "win32"),
             ("win32", "darwin"),

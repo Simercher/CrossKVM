@@ -196,10 +196,10 @@ impl Protection {
     }
 
     /// Records that a reading made since `decision` knows the picture. Refused
-    /// when a transaction ran meanwhile, other than the one that asked.
-    pub(super) fn settle_reading(&self, decision: u64, own_transaction: bool) -> bool {
+    /// when a transaction ran meanwhile.
+    pub(super) fn settle_reading(&self, decision: u64) -> bool {
         let mut state = self.state.lock().unwrap();
-        let current = state.decision == decision && (own_transaction || !state.active);
+        let current = state.decision == decision && !state.active;
         if current {
             state.display_unsettled = false;
         }
@@ -775,7 +775,7 @@ esac
         let before = count.load(Ordering::Acquire);
         for _ in 0..4 {
             assert!(runtime.switch_to(false).await.is_err());
-            assert!(runtime.toggle().await.is_err());
+            assert!(runtime.switch_to(true).await.is_err());
         }
         assert_eq!(count.load(Ordering::Acquire), before);
         assert!(runtime.snapshot().await.switching);
@@ -894,15 +894,15 @@ esac
     #[cfg(target_os = "macos")]
     #[tokio::test]
     async fn independent_screen_movement_during_protection_does_not_issue_ddc() {
-        for video in ["manual", "keep"] {
+        for status in ["uncertain", "commanded"] {
             let (_directory, runtime, remote, service, count) = setup(timing()).await;
             let link = runtime.link.lock().await.clone().unwrap();
             let local = runtime.snapshot().await.device_id;
             {
                 let mut i = runtime.inner.lock().await;
                 i.state.peer.as_mut().unwrap().retained_display = true;
-                i.state.session_layout.as_mut().unwrap().video = video.into();
-                i.state.display_status = "uncertain".into();
+                i.state.session_layout.as_mut().unwrap().video = "manual".into();
+                i.state.display_status = status.into();
                 i.state.display_device_id = None;
             }
             let permit = runtime.switch_protection.enter(Some(&local)).unwrap();
@@ -1061,7 +1061,7 @@ esac
 
     #[cfg(target_os = "macos")]
     #[tokio::test]
-    async fn standalone_mode_rejects_repeated_toggles_while_waiting_and_stops_promptly() {
+    async fn standalone_mode_rejects_repeated_switches_while_waiting_and_stops_promptly() {
         let (_directory, mut runtime) =
             super::super::display_only::tests::standalone_fixture().await;
         Arc::get_mut(&mut runtime).unwrap().switch_protection = Protection {
@@ -1073,7 +1073,7 @@ esac
         let command = tokio::spawn(async move { rt.switch_to(false).await });
         waiting(&runtime).await;
         assert!(runtime.switch_to(true).await.is_err());
-        assert!(runtime.toggle().await.is_err());
+        assert!(runtime.switch_to(false).await.is_err());
         tokio::time::timeout(Duration::from_secs(2), runtime.stop())
             .await
             .unwrap()

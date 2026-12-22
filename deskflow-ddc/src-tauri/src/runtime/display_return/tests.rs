@@ -536,7 +536,7 @@ async fn a_failed_switch_back_keeps_input_on_the_controller_and_reports_it() {
 
 #[tokio::test]
 async fn an_unconfirmed_return_allows_a_new_switch_at_once_without_reading() {
-    for entry in ["edge", "command", "toggle"] {
+    for entry in ["edge", "command"] {
         let f = Fixture::new(PeerDdc::Fails).await;
         f.flag("unreadable", "");
         f.push_edge(PEER).await;
@@ -556,8 +556,7 @@ async fn an_unconfirmed_return_allows_a_new_switch_at_once_without_reading() {
                 None
             }
             _ => Some(tokio::spawn(async move {
-                let target = (entry == "command").then(|| PEER.to_owned());
-                rt.command_switch_target(&link, target).await
+                rt.command_switch(&link, PEER.into()).await
             })),
         };
         f.wait_writes(writes + 1).await;
@@ -580,7 +579,7 @@ async fn an_unconfirmed_return_after_waking_does_not_ask_for_a_reading_either() 
     f.runtime.switch_protection.set_display_unsettled(true);
     f.runtime.inner.lock().await.state.display_device_id = None;
     f.runtime
-        .command_switch_target(&f.link().await, None)
+        .command_switch(&f.link().await, PEER.into())
         .await
         .unwrap();
     assert_eq!(f.events()[0], "set");
@@ -719,33 +718,30 @@ async fn disconnecting_with_an_unknown_picture_reads_before_commanding() {
 }
 
 #[tokio::test]
-async fn modes_without_display_control_move_only_input_and_never_fail_unconfirmed() {
-    for video in ["manual", "keep"] {
-        let f = Fixture::new(PeerDdc::Fails).await;
-        {
-            let mut i = f.runtime.inner.lock().await;
-            i.state.config.cross_screen_video = video.into();
-            i.state.session_layout.as_mut().unwrap().video = video.into();
-            // The picture is already there; the peer has a screen of its own.
-            i.state.display_device_id = Some(PEER.into());
-            i.state.last_display_device_id = None;
-            i.state.peer.as_mut().unwrap().retained_display = true;
-        }
-        f.flag("current", PEER_INPUT);
-        f.flag("unreadable", "");
-        f.push_edge(PEER).await;
-        tokio::time::sleep(ATTEMPT * 2 + Duration::from_millis(100)).await;
-        let s = f.runtime.snapshot().await;
-        assert_eq!(s.active_device_id.as_deref(), Some(PEER), "{video}");
-        assert!(s.last_error.is_none());
-        assert_eq!(f.injected("host"), 0);
-        assert!(f.writes().is_empty(), "{video}");
-        // The end of the connection returns the display in every mode.
-        std::fs::remove_file(f.file("unreadable")).unwrap();
-        f.disconnect().await;
-        assert_eq!(f.writes(), [LOCAL_INPUT], "{video}");
-        f.assert_on_controller().await;
+async fn input_only_edges_move_only_input_and_never_fail_unconfirmed() {
+    let f = Fixture::new(PeerDdc::Fails).await;
+    f.video("manual").await;
+    {
+        let mut i = f.runtime.inner.lock().await;
+        // The picture is already there; the peer has a screen of its own.
+        i.state.display_device_id = Some(PEER.into());
+        i.state.last_display_device_id = None;
+        i.state.peer.as_mut().unwrap().retained_display = true;
     }
+    f.flag("current", PEER_INPUT);
+    f.flag("unreadable", "");
+    f.push_edge(PEER).await;
+    tokio::time::sleep(ATTEMPT * 2 + Duration::from_millis(100)).await;
+    let s = f.runtime.snapshot().await;
+    assert_eq!(s.active_device_id.as_deref(), Some(PEER));
+    assert!(s.last_error.is_none());
+    assert_eq!(f.injected("host"), 0);
+    assert!(f.writes().is_empty());
+    // The end of the connection returns the display in every mode.
+    std::fs::remove_file(f.file("unreadable")).unwrap();
+    f.disconnect().await;
+    assert_eq!(f.writes(), [LOCAL_INPUT]);
+    f.assert_on_controller().await;
 }
 
 #[tokio::test]

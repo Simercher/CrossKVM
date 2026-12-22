@@ -9,7 +9,6 @@ pub enum Effect {
 pub struct Policy<'a> {
     pub explicit: bool,
     pub manual: bool,
-    pub keep: bool,
     pub target_retained: bool,
     pub video_source: Option<&'a str>,
     pub target: &'a str,
@@ -19,14 +18,11 @@ pub fn decide(p: Policy<'_>) -> Result<Effect> {
     if p.explicit {
         return Ok(Effect::None);
     }
-    if p.target_retained
-        && (p.manual || p.keep)
-        && (p.uncertain || p.video_source != Some(p.target))
-    {
+    if p.manual && p.target_retained && (p.uncertain || p.video_source != Some(p.target)) {
         return Ok(Effect::Land);
     }
     // Without knowing the picture, a switch simply sends it along again.
-    if p.uncertain && !p.manual && !(p.keep && p.target_retained) {
+    if p.uncertain && !p.manual {
         return Ok(Effect::Write);
     }
     ensure!(
@@ -36,26 +32,14 @@ pub fn decide(p: Policy<'_>) -> Result<Effect> {
     let source = p
         .video_source
         .ok_or_else(|| anyhow::anyhow!("尚未确定外接屏画面来源"))?;
-    if p.manual {
-        if source == p.target {
-            return Ok(Effect::None);
-        }
-        ensure!(
-            p.target_retained,
-            "目标没有可见屏幕，已拦截边缘跨屏；请使用快捷键或按钮切换画面"
-        );
-        return Ok(Effect::Land);
-    }
-    // In keep mode an independent destination receives input only; a
-    // shared-only destination explicitly opts into an edge-triggered DDC write.
-    // Visibility gating belongs to manual mode above, not this policy.
     if source == p.target {
-        Ok(Effect::None)
-    } else if p.keep && p.target_retained {
-        Ok(Effect::Land)
-    } else {
-        Ok(Effect::Write)
+        return Ok(Effect::None);
     }
+    ensure!(
+        !p.manual,
+        "目标没有可见屏幕，已拦截边缘跨屏；请使用按钮或托盘菜单切换画面"
+    );
+    Ok(Effect::Write)
 }
 #[cfg(test)]
 mod tests {
@@ -63,8 +47,7 @@ mod tests {
     fn policy() -> Policy<'static> {
         Policy {
             explicit: false,
-            manual: false,
-            keep: true,
+            manual: true,
             target_retained: true,
             video_source: Some("receiver"),
             target: "provider",
@@ -79,59 +62,45 @@ mod tests {
         assert_eq!(decide(p).unwrap(), Effect::None);
     }
     #[test]
-    fn keep_mode_switches_picture_for_shared_only_targets() {
-        let mut p = policy();
-        p.target = "receiver";
-        p.video_source = Some("provider");
-        p.target_retained = false;
-        assert_eq!(decide(p).unwrap(), Effect::Write);
-        let mut p = policy();
-        p.target_retained = false;
-        assert_eq!(decide(p).unwrap(), Effect::Write);
-        let mut p = policy();
-        p.explicit = true;
-        assert_eq!(decide(p).unwrap(), Effect::None);
-    }
-    #[test]
     fn an_unconfirmed_picture_is_sent_along_again_except_for_input_only_edges() {
-        for (manual, keep, writes) in [
-            (false, false, true),
-            (false, true, true),
-            (true, true, false),
-        ] {
+        for manual in [false, true] {
             let mut p = policy();
-            (p.manual, p.keep) = (manual, keep);
+            p.manual = manual;
             p.target_retained = false;
             p.uncertain = true;
             p.video_source = None;
-            assert_eq!(decide(p).is_ok_and(|e| e == Effect::Write), writes);
+            assert_eq!(decide(p).is_ok_and(|e| e == Effect::Write), !manual);
         }
         let mut p = policy();
+        p.manual = false;
         p.target_retained = false;
         p.video_source = None;
         assert!(decide(p).is_err());
     }
     #[test]
     fn independent_screen_remains_reachable_when_shared_picture_is_unknown() {
-        for manual in [false, true] {
-            let mut p = policy();
-            p.manual = manual;
-            p.uncertain = true;
-            p.video_source = None;
-            assert_eq!(decide(p).unwrap(), Effect::Land);
-        }
+        let mut p = policy();
+        p.uncertain = true;
+        p.video_source = None;
+        assert_eq!(decide(p).unwrap(), Effect::Land);
     }
     #[test]
-    fn follow_mode_writes_even_with_retained_panel() {
-        let mut p = policy();
-        p.keep = false;
-        assert_eq!(decide(p).unwrap(), Effect::Write);
+    fn follow_mode_writes_in_either_direction_with_or_without_a_retained_panel() {
+        for retained in [false, true] {
+            for (source, target) in [("receiver", "provider"), ("provider", "receiver")] {
+                let mut p = policy();
+                p.manual = false;
+                p.target_retained = retained;
+                p.video_source = Some(source);
+                p.target = target;
+                assert_eq!(decide(p).unwrap(), Effect::Write);
+            }
+        }
     }
     #[test]
     fn manual_edges_never_write_video_in_either_direction() {
         for retained in [false, true] {
             let mut p = policy();
-            p.manual = true;
             p.target_retained = retained;
             if retained {
                 assert_eq!(decide(p).unwrap(), Effect::Land);
@@ -140,12 +109,10 @@ mod tests {
             }
         }
         let mut p = policy();
-        p.manual = true;
         p.target = "receiver";
         p.target_retained = false;
         assert_eq!(decide(p).unwrap(), Effect::None);
         let mut p = policy();
-        p.manual = true;
         p.explicit = true;
         p.target_retained = false;
         assert_eq!(decide(p).unwrap(), Effect::None);

@@ -34,7 +34,10 @@ use crate::{
     diagnostics::Diagnostics,
     discovery::{self, Device, Discovery},
     engine::{self, Engine},
-    model::{platform, Config, DisplayMethod, Identity, ModifierMapping, OperationMode, Pin},
+    model::{
+        platform, Config, DisplayMethod, Identity, ModifierMapping, OperationMode, Pin,
+        PEER_SHORTCUT,
+    },
     platform::Platform,
     pointer::{self, Panel, Point},
     protocol::{self, Wire},
@@ -360,7 +363,6 @@ pub struct Runtime {
     pub(crate) system_events: crate::system_events::Events,
     topology_ready: watch::Sender<bool>,
     display_recovery: Mutex<display_recovery::DisplayRecovery>,
-    display_only_history: Mutex<display_only::ToggleHistory>,
     link: Mutex<Option<Arc<Link>>>,
     engine: Mutex<Option<Engine>>,
     output_lease: Mutex<Option<crate::output_guard::Lease>>,
@@ -436,7 +438,6 @@ impl Runtime {
             system_events: crate::system_events::Events::default(),
             topology_ready: watch::channel(true).0,
             display_recovery: Mutex::new(display_recovery::DisplayRecovery::default()),
-            display_only_history: Mutex::new(display_only::ToggleHistory::default()),
             link: Mutex::new(None),
             engine: Mutex::new(None),
             output_lease: Mutex::new(None),
@@ -875,7 +876,7 @@ impl Runtime {
             role: c.role.clone(),
             local_input: c.local_input.unwrap_or(0),
             peer_input: c.peer_input.unwrap_or(0),
-            shortcut: c.shortcut.clone(),
+            shortcut: PEER_SHORTCUT.into(),
             modifier_mapping: c.modifier_mapping,
             clipboard: c.clipboard,
             clipboard_megabytes: c.clipboard_megabytes,
@@ -1190,44 +1191,6 @@ impl Runtime {
     pub async fn data_directory(&self) -> PathBuf {
         self.inner.lock().await.store.directory.clone()
     }
-    pub async fn shortcut(&self) -> Option<String> {
-        let s = self.snapshot().await;
-        if s.config.mode == OperationMode::DisplayOnly {
-            return (s.running && s.config.ready().is_ok()).then_some(s.config.shortcut);
-        }
-        // The Windows engine captures this chord before forwarding/remapping
-        // and reports its action regardless of input ownership. A second OS
-        // registration would conflict or double-toggle.
-        if engine::provider_shortcut(&s.config, platform()) {
-            return None;
-        }
-        let manual = s
-            .session_layout
-            .as_ref()
-            .is_some_and(|l| l.video == "manual");
-        if !(manual || keep_mode(&s))
-            || !s.connected
-            || s.engine != "ready"
-            || s.active_device_id.as_ref() != Some(&s.device_id)
-        {
-            return None;
-        }
-        if s.config.role == "host" {
-            Some(s.config.shortcut)
-        } else {
-            self.link
-                .lock()
-                .await
-                .as_ref()?
-                .peer
-                .borrow()
-                .as_ref()
-                .map(|p| {
-                    p.modifier_mapping
-                        .receiver_shortcut(&p.shortcut, &p.platform, platform())
-                })
-        }
-    }
 }
 fn c_role(c: &Config) -> bool {
     c.role == "host"
@@ -1237,11 +1200,12 @@ fn target_id(v: &Value) -> Result<String> {
     uuid::Uuid::parse_str(s)?;
     Ok(s.into())
 }
-fn keep_mode(s: &Snapshot) -> bool {
+/// Edges are in use, but hand over only the input and never the picture.
+fn input_only_edges(s: &Snapshot) -> bool {
     s.connected
         && s.session_layout
             .as_ref()
-            .is_some_and(|l| l.host_side != "off" && l.video != "follow")
+            .is_some_and(|l| l.host_side != "off" && l.video == "manual")
 }
 fn local_side(s: &Snapshot) -> &str {
     let side = s
@@ -1289,27 +1253,6 @@ pub fn validate_peer(c: &Config, id: uuid::Uuid, pin: Option<&Pin>, peer: &Ident
             "对端身份已变化，请停止共享并重新配对"
         );
     }
-    let (host_platform, shortcut, keep) = if c.role == "host" {
-        (
-            platform(),
-            c.shortcut.as_str(),
-            c.cross_screen_video == "manual"
-                || c.layout_side != "off" && c.cross_screen_video == "keep",
-        )
-    } else {
-        (
-            peer.platform.as_str(),
-            peer.shortcut.as_str(),
-            peer.cross_screen_video == "manual"
-                || peer.layout_side != "off" && peer.cross_screen_video == "keep",
-        )
-    };
-    ensure!(
-        !(keep
-            && (host_platform == "win32" || peer.platform == "win32" || platform() == "win32")
-            && shortcut.ends_with("F12")),
-        "Windows 无法注册 F12 全局快捷键；请在提供端改为 Ctrl + Alt + F10 后重新连接"
-    );
     let any_peer_ddc =
         c.display_method == DisplayMethod::PeerDdc || peer.display_method == DisplayMethod::PeerDdc;
     if any_peer_ddc {
@@ -1336,7 +1279,7 @@ pub fn validate_peer(c: &Config, id: uuid::Uuid, pin: Option<&Pin>, peer: &Ident
     );
     ensure!(
         !any_signal || host_video == "manual",
-        "混合切屏或自动选源模式下，画面仅支持由快捷键或按钮手动切换"
+        "有一端使用自动选源兜底，画面只能手动切换；请在键鼠提供端的跨屏设置中选择“画面仅手动切换，边缘只转移键鼠”，保存后重新开始共享"
     );
     ensure!(
         any_signal
@@ -1521,6 +1464,7 @@ mod tests {
         let mut c = Config {
             local_input: Some(17),
             peer_input: Some(1),
+            cross_screen_video: "manual".into(),
             ..Config::default()
         };
         let mut raw = serde_json::to_value(&p).unwrap();
@@ -1567,7 +1511,11 @@ mod tests {
 
         // Non-manual video on host is rejected in hybrid mode
         c.cross_screen_video = "follow".into();
-        assert!(validate_peer(&c, id, None, &p).is_err());
+        let error = validate_peer(&c, id, None, &p).unwrap_err().to_string();
+        assert!(
+            error.contains("画面仅手动切换，边缘只转移键鼠"),
+            "the message names the setting to choose: {error}"
+        );
     }
 
     #[test]
@@ -1732,16 +1680,29 @@ mod tests {
         assert!(parse_transition(&line.replace("jump", "switch")).is_some());
     }
     #[test]
-    fn manual_video_shortcut_checks_windows_receiver_even_with_edges_disabled() {
-        let p = peer();
-        let mut c = Config {
+    fn a_peers_switch_hotkey_never_blocks_the_connection() {
+        let mut p = peer();
+        p.shortcut = "control+alt+F12".into();
+        let c = Config {
             local_input: Some(17),
             peer_input: Some(1),
-            shortcut: "control+alt+F12".into(),
+            cross_screen_video: "manual".into(),
             ..Config::default()
         };
-        assert!(validate_peer(&c, uuid::Uuid::new_v4(), None, &p).is_err());
-        c.shortcut = "control+alt+F10".into();
         assert!(validate_peer(&c, uuid::Uuid::new_v4(), None, &p).is_ok());
+    }
+    #[tokio::test]
+    async fn peers_still_get_the_hotkey_that_v050_requires() {
+        let directory = tempfile::tempdir().unwrap();
+        let runtime = pointer_bridge::tests::fixture(directory.path(), "host");
+        {
+            let mut i = runtime.inner.lock().await;
+            i.state.config.display_id = "external".into();
+            i.state.config.local_input = Some(17);
+            i.state.config.peer_input = Some(15);
+        }
+        let sent = serde_json::to_value(runtime.identity().await.unwrap()).unwrap();
+        assert_eq!(sent["shortcut"], "control+alt+F10");
+        assert!(["follow", "manual"].contains(&sent["crossScreenVideo"].as_str().unwrap()));
     }
 }

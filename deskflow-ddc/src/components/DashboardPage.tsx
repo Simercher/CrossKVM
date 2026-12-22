@@ -1,13 +1,6 @@
 import { useState } from 'react'
-import {
-  Check,
-  ChevronRight,
-  Clipboard,
-  Keyboard,
-  MousePointer2,
-  RefreshCw,
-} from 'lucide-react'
-import { Button, Card, HelpTip, Kbd } from './ui/primitives'
+import { Check, ChevronRight, Clipboard, Keyboard, MousePointer2, RefreshCw } from 'lucide-react'
+import { Button, Card } from './ui/primitives'
 import { MonitorTopology } from './MonitorTopology'
 import { DisplaySourcePicker } from './DisplaySourcePicker'
 import { EdgeLockCard } from './EdgeLockCard'
@@ -113,12 +106,6 @@ export function DashboardPage({
           done: displayConfigured,
           page: 'display',
         },
-        {
-          title: t('设置切换快捷键'),
-          text: t('配置本机快捷键，无需配对'),
-          done: false,
-          page: 'sharing',
-        },
       ]
     : [
         {
@@ -141,12 +128,6 @@ export function DashboardPage({
         },
       ]
 
-  const shortcut = state.config.shortcut
-    .replace('control', 'Ctrl')
-    .replace('alt', 'Alt')
-    .replace('shift', 'Shift')
-    .split('+')
-
   const recentLogs = state.logs.slice(0, 3)
 
   const methodLabel =
@@ -162,7 +143,7 @@ export function DashboardPage({
       : (state.sessionLayout?.hostSide ?? 'off')
   const layoutSummary =
     side === 'off'
-      ? t('仅快捷键切换')
+      ? t('仅按钮和托盘菜单切换')
       : t('{side}边缘跨屏', {
           side:
             side === 'left'
@@ -180,7 +161,10 @@ export function DashboardPage({
       : (state.peer?.modifierMapping ?? 'original')
   const modifierSummary = modMap === 'common' ? 'Cmd ↔ Ctrl' : t('保持原始按键')
 
-  const rttMs = state.connected && state.controlRttMs != null && state.controlRttMs > 0 ? state.controlRttMs : null
+  const rttMs =
+    state.connected && state.controlRttMs != null && state.controlRttMs > 0
+      ? state.controlRttMs
+      : null
   const latencySignal = getLatencySignal(state.connected, rttMs)
   const peerAddress = state.connection?.address || state.config.peerAddress || ''
 
@@ -229,11 +213,7 @@ export function DashboardPage({
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            <Button
-              size="xs"
-              disabled={busy || switchingMethod}
-              onClick={upgradeToPeerDdc}
-            >
+            <Button size="xs" disabled={busy || switchingMethod} onClick={upgradeToPeerDdc}>
               {switchingMethod ? t('正在切换并重连…') : t('一键切换并重连')}
             </Button>
             <Button
@@ -249,10 +229,7 @@ export function DashboardPage({
       )}
 
       {!showPeerDdcUpgrade && showPeerDdcRevert && (
-        <Card
-          className="flex flex-wrap items-center justify-between gap-4 p-4"
-          role="alert"
-        >
+        <Card className="flex flex-wrap items-center justify-between gap-4 p-4" role="alert">
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex items-center gap-2 text-[13px] font-semibold text-foreground">
               <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" />
@@ -264,11 +241,7 @@ export function DashboardPage({
               )}
             </p>
           </div>
-          <Button
-            size="xs"
-            disabled={busy || switchingMethod}
-            onClick={revertToAutoSwitch}
-          >
+          <Button size="xs" disabled={busy || switchingMethod} onClick={revertToAutoSwitch}>
             {switchingMethod ? t('正在切换并重连…') : t('改回 Signal Switch 信号切屏')}
           </Button>
         </Card>
@@ -490,7 +463,10 @@ export function DashboardPage({
                     key={log.id}
                     className="flex min-w-0 items-center justify-between gap-3 text-muted-foreground"
                   >
-                    <span className="min-w-0 flex-1 truncate" title={translateRuntimeMessage(log.message)}>
+                    <span
+                      className="min-w-0 flex-1 truncate"
+                      title={translateRuntimeMessage(log.message)}
+                    >
                       {translateRuntimeMessage(log.message)}
                     </span>
                     <time className="shrink-0 font-mono" dateTime={log.time}>
@@ -507,44 +483,6 @@ export function DashboardPage({
       )}
 
       {!displayOnly && <EdgeLockCard state={state} busy={busy} onAction={onAction} />}
-
-      {/* Full-width Shortcut Row */}
-      <Card
-        onClick={() => onNavigate('sharing')}
-        className="flex items-center justify-between gap-4 px-5 py-3.5 transition-colors hover:border-input cursor-pointer"
-      >
-        <div
-          className="flex items-center gap-2 text-[14px] font-medium text-foreground"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <Keyboard className="h-4 w-4 text-muted-foreground" />
-          <button
-            type="button"
-            onClick={() => onNavigate('sharing')}
-            className="cursor-pointer text-left"
-          >
-            {displayOnly || state.config.role === 'host'
-              ? t('切换快捷键')
-              : t('快捷键由键鼠提供端设置')}
-          </button>
-          {!displayOnly && (
-            <HelpTip label={t('快捷键说明')}>
-              <p>
-                {t(
-                  'Mac 上 Alt 对应 Option；F 功能键可能需要同时按 Fn。异常时可尝试 Ctrl + Alt + Esc 恢复键鼠。',
-                )}
-              </p>
-            </HelpTip>
-          )}
-        </div>
-        {(displayOnly || state.config.role === 'host') && (
-          <div className="flex items-center gap-1.5">
-            {shortcut.map((k) => (
-              <Kbd key={k}>{k}</Kbd>
-            ))}
-          </div>
-        )}
-      </Card>
     </div>
   )
 }

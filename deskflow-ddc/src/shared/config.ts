@@ -7,28 +7,28 @@ export const DEFAULT_LOCK_SHORTCUT = 'control+alt+L'
 const LOCK_PEER_SHORTCUT = 'control+alt+shift+L'
 
 export function lockShortcutConflict(
-  c: Pick<Config, 'mode' | 'role' | 'shortcut' | 'lockShortcut'>,
+  c: Pick<Config, 'mode' | 'role' | 'lockShortcut'>,
 ): string | null {
   // Only the provider of a full sharing session uses this hotkey.
   if (c.mode === 'display-only' || c.role !== 'host') return null
-  if (c.lockShortcut === c.shortcut) return t('边界锁定快捷键与切换快捷键相同，请选择其他组合')
   if (c.lockShortcut === LOCK_PEER_SHORTCUT)
     return t('边界锁定快捷键与锁定 Windows 接收端的快捷键相同，请选择其他组合')
   return null
 }
 
-// Migrate the earlier Mac-only setting without changing its direction or behavior.
+// Migrate the earlier Mac-only setting without changing its direction, and drop
+// what older settings still contain: the switch hotkey and the `keep` choice.
 export const configSchema = z.preprocess(
   (raw) => {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw
-    const { internalScreenSide, ...config } = raw as Record<string, unknown>
+    const { internalScreenSide, shortcut: _removed, ...config } = raw as Record<string, unknown>
     if (internalScreenSide !== undefined && config.layoutSide === undefined) {
       config.layoutSide = internalScreenSide
-      if (internalScreenSide !== 'off') {
-        config.crossScreenVideo ??= 'keep'
-        config.retainedDisplayId ??= 'internal'
-      }
+      if (internalScreenSide !== 'off') config.retainedDisplayId ??= 'internal'
     }
+    if (config.crossScreenVideo === 'keep') config.crossScreenVideo = 'follow'
+    // Signal Switch works only while edges hand over the input alone.
+    if (config.displayMethod === 'signal') config.crossScreenVideo ??= 'manual'
     return config
   },
   z
@@ -67,7 +67,6 @@ export const configSchema = z.preprocess(
       ddcProtocol: z.enum(['auto', 'standard', 'input-alt']).default('auto'),
       ddcAutoProtocol: z.enum(['standard', 'input-alt']).default('standard'),
       peerInput: z.number().int().min(0).max(65535).nullable(),
-      shortcut: z.string().regex(/^(control\+alt\+(shift\+)?)(F(?:[1-9]|1[0-7]))$/),
       lockShortcut: z
         .string()
         .regex(/^control\+alt\+(shift\+)?([A-Z]|F([1-9]|1[0-7]))$/)
@@ -77,7 +76,7 @@ export const configSchema = z.preprocess(
       clipboard: z.boolean(),
       clipboardMegabytes: z.number().int().min(1).max(32),
       layoutSide: z.enum(['off', 'left', 'right', 'top', 'bottom']).default('off'),
-      crossScreenVideo: z.enum(['manual', 'follow', 'keep']).default('manual'),
+      crossScreenVideo: z.enum(['follow', 'manual']).default('follow'),
       retainedDisplayId: z
         .string()
         .max(128)
@@ -90,7 +89,7 @@ export const configSchema = z.preprocess(
       if (c.displayMethod === 'signal' && (c.mode !== 'sharing' || c.crossScreenVideo !== 'manual'))
         ctx.addIssue({
           code: 'custom',
-          message: t('自动选源兜底需要联网共享，画面仅由快捷键或按钮切换'),
+          message: t('自动选源兜底需要联网共享，画面仅由按钮或托盘菜单切换'),
         })
       if (c.displayMethod === 'peer-ddc' && c.mode !== 'sharing')
         ctx.addIssue({
@@ -124,14 +123,13 @@ export function defaultConfig(deviceName: string): Config {
     ddcAutoProtocol: 'standard',
     localInput: null,
     peerInput: null,
-    shortcut: 'control+alt+F10',
     lockShortcut: DEFAULT_LOCK_SHORTCUT,
     modifierMapping: 'original',
     windowsSecureInput: false,
     clipboard: true,
     clipboardMegabytes: 4,
     layoutSide: 'off',
-    crossScreenVideo: 'manual',
+    crossScreenVideo: 'follow',
     retainedDisplayId: '',
     switchDelayMs: 300,
   }

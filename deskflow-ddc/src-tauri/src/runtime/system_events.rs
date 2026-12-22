@@ -22,7 +22,6 @@ impl Runtime {
             link.session.close();
         }
         self.display_recovery.lock().await.mark();
-        *self.display_only_history.lock().await = display_only::ToggleHistory::default();
         {
             let mut i = self.inner.lock().await;
             // The reset below forgets where the picture was. Leave the ended

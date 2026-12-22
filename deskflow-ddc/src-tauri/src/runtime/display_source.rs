@@ -207,7 +207,7 @@ impl Runtime {
                     i.state.display_device_id = Some(device.clone());
                     // Retain the existing status on the wire for older peers.
                     i.state.display_status = "commanded".into();
-                    self.switch_protection.settle_reading(decision, false);
+                    self.switch_protection.settle_reading(decision);
                     i.state.display_source = Some(DisplaySource::Ddc {
                         device: device.clone(),
                     });

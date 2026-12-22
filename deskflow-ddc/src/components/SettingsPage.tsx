@@ -28,7 +28,15 @@ import { useConfigDraft } from '../hooks/useConfigDraft'
 import { useTheme, type ThemePreference } from '../hooks/useTheme'
 import { setLocale, t, useLocale, type Locale } from '../i18n'
 import { translateRuntimeMessage } from '../i18n/runtime-messages'
-import type { Action, Config, ModifierMapping, OperationMode, ScreenSide, Snapshot, StartupPreferences } from '../shared/types'
+import type {
+  Action,
+  Config,
+  ModifierMapping,
+  OperationMode,
+  ScreenSide,
+  Snapshot,
+  StartupPreferences,
+} from '../shared/types'
 import type { ActionRunner } from '../shared/workspace'
 import { DEFAULT_LOCK_SHORTCUT, lockShortcutConflict } from '../shared/config'
 import { cn } from '../lib/utils'
@@ -170,17 +178,6 @@ export function SettingsPage({
   const displayOnly = state.config.mode === 'display-only'
   const locked = busy || state.running
   const isHost = draft.role === 'host'
-  const windowsHost = state.platform === 'win32' && (displayOnly || isHost)
-  const reservedShortcut = windowsHost && /\+F12$/.test(draft.shortcut)
-
-  const shortcuts = windowsHost
-    ? [
-        ...(reservedShortcut ? [draft.shortcut] : []),
-        'control+alt+F10',
-        'control+alt+F9',
-        'control+alt+shift+F10',
-      ]
-    : ['control+alt+F12', 'control+alt+F10', 'control+alt+F9', 'control+alt+shift+F12']
 
   const formatShortcut = (s: string) =>
     s
@@ -188,13 +185,6 @@ export function SettingsPage({
       .replace('alt', 'Alt')
       .replace('shift', 'Shift')
       .replaceAll('+', ' + ')
-
-  const shortcutOptions = shortcuts.map((s) => ({
-    value: s,
-    label:
-      formatShortcut(s) + (windowsHost && /\+F12$/.test(s) ? t('（Windows 保留键）') : ''),
-    disabled: windowsHost && /\+F12$/.test(s),
-  }))
 
   const lockShortcutOptions = [...new Set([...LOCK_SHORTCUTS, draft.lockShortcut])].map((s) => ({
     value: s,
@@ -211,14 +201,16 @@ export function SettingsPage({
   ]
 
   function submitSave() {
-    if (locked || !dirty || reservedShortcut || lockShortcutIssue) return
+    if (locked || !dirty || lockShortcutIssue) return
     onAction({ type: 'save', config: value() })
   }
 
   // Pointer & Screen Layout
   const displayedSide = isHost ? draft.layoutSide : (state.sessionLayout?.hostSide ?? 'off')
-  const displayedVideo = isHost ? draft.crossScreenVideo : (state.sessionLayout?.video ?? 'manual')
-  const displayedMapping = isHost ? draft.modifierMapping : (state.peer?.modifierMapping ?? 'original')
+  const displayedVideo = isHost ? draft.crossScreenVideo : (state.sessionLayout?.video ?? 'follow')
+  const displayedMapping = isHost
+    ? draft.modifierMapping
+    : (state.peer?.modifierMapping ?? 'original')
   const hostName = isHost ? state.config.deviceName : (state.peer?.name ?? t('键鼠提供端'))
   const peerName = isHost ? (state.peer?.name ?? t('另一台电脑')) : state.config.deviceName
   const retainedAvailable =
@@ -342,15 +334,14 @@ export function SettingsPage({
                     config: {
                       ...state.config,
                       mode: mode.id,
-                      displayMethod: mode.id === 'display-only' ? 'ddc' : state.config.displayMethod,
+                      displayMethod:
+                        mode.id === 'display-only' ? 'ddc' : state.config.displayMethod,
                     },
                   })
                 }}
                 className={cn(
                   'flex items-center gap-3.5 rounded-lg border p-4 text-left transition-colors disabled:opacity-45 cursor-pointer disabled:cursor-not-allowed',
-                  active
-                    ? 'border-foreground bg-card'
-                    : 'border-border bg-card hover:border-input',
+                  active ? 'border-foreground bg-card' : 'border-border bg-card hover:border-input',
                 )}
               >
                 <div
@@ -407,73 +398,49 @@ export function SettingsPage({
         )}
 
         {/* Shortcuts */}
-        <Card>
-          <SettingRow
-            title={displayOnly ? t('切换两个输入源') : t('在两台电脑之间切换')}
-            help={t(
-              '停止共享后可修改；保存并开始共享后生效。Mac 上 Alt 对应 Option，F 功能键可能需要 Fn。',
-            )}
-            meta={
-              !displayOnly && !isHost
-                ? t('本机是接收端，运行时使用提供端的快捷键和剪贴板设置。')
-                : undefined
-            }
-          >
-            <FlatSelect
-              value={draft.shortcut}
-              onValueChange={(v) => patch({ shortcut: v })}
-              disabled={locked || (!displayOnly && !isHost)}
-              options={shortcutOptions}
-            />
-          </SettingRow>
-          {reservedShortcut && (
-            <div
-              className="flex items-center gap-2 border-b border-border bg-muted/40 px-5 py-2.5 text-[12px] text-foreground"
-              role="alert"
-            >
-              <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" />
-              <span>
-                {t('F12 是 Windows 保留键。请选择 Ctrl + Alt + F10 或 F9，保存后重新开始共享。')}
-              </span>
-            </div>
-          )}
-          {!displayOnly && (
-            <>
-              <SettingRow
-                title={t('边界锁定快捷键')}
-                meta={t('锁定或解锁屏幕边缘切换；鼠标在另一台电脑上时也有效。停止共享后可修改。')}
-              >
-                <FlatSelect
-                  value={draft.lockShortcut}
-                  onValueChange={(v) => patch({ lockShortcut: v })}
-                  disabled={locked || !isHost}
-                  options={lockShortcutOptions}
-                />
-              </SettingRow>
-              {lockShortcutIssue && (
-                <div
-                  className="flex items-center gap-2 border-b border-border bg-muted/40 px-5 py-2.5 text-[12px] text-foreground"
-                  role="alert"
-                >
-                  <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" />
-                  <span>{lockShortcutIssue}</span>
-                </div>
+        {!displayOnly && (
+          <Card>
+            <SettingRow
+              title={t('边界锁定快捷键')}
+              help={t(
+                '停止共享后可修改；保存并开始共享后生效。Mac 上 Alt 对应 Option，F 功能键可能需要 Fn。',
               )}
-              <SettingRow
-                title={t('恢复到键鼠提供端')}
-                meta={t('保留快捷键，出现异常时尝试退回提供端。')}
+              meta={
+                isHost
+                  ? t('锁定或解锁屏幕边缘切换；鼠标在另一台电脑上时也有效。停止共享后可修改。')
+                  : t('本机是接收端，运行时使用提供端的快捷键和剪贴板设置。')
+              }
+            >
+              <FlatSelect
+                value={draft.lockShortcut}
+                onValueChange={(v) => patch({ lockShortcut: v })}
+                disabled={locked || !isHost}
+                options={lockShortcutOptions}
+              />
+            </SettingRow>
+            {lockShortcutIssue && (
+              <div
+                className="flex items-center gap-2 border-b border-border bg-muted/40 px-5 py-2.5 text-[12px] text-foreground"
+                role="alert"
               >
-                <Kbd>Ctrl + Alt + Esc</Kbd>
-              </SettingRow>
-              <SettingRow
-                title={t('锁定 Windows 接收端')}
-                meta={t('键鼠切到 Windows 后使用；也可从工作台或托盘菜单锁屏。')}
-              >
-                <Kbd>Ctrl + Alt + Shift + L</Kbd>
-              </SettingRow>
-            </>
-          )}
-        </Card>
+                <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" />
+                <span>{lockShortcutIssue}</span>
+              </div>
+            )}
+            <SettingRow
+              title={t('恢复到键鼠提供端')}
+              meta={t('保留快捷键，出现异常时尝试退回提供端。')}
+            >
+              <Kbd>Ctrl + Alt + Esc</Kbd>
+            </SettingRow>
+            <SettingRow
+              title={t('锁定 Windows 接收端')}
+              meta={t('键鼠切到 Windows 后使用；也可从工作台或托盘菜单锁屏。')}
+            >
+              <Kbd>Ctrl + Alt + Shift + L</Kbd>
+            </SettingRow>
+          </Card>
+        )}
 
         {/* Windows Background Service */}
         {!displayOnly && state.platform === 'win32' && (
@@ -493,10 +460,7 @@ export function SettingsPage({
                 onCheckedChange={(checked) => patch({ windowsSecureInput: checked })}
               />
             </SettingRow>
-            <SettingRow
-              title={t('Windows 后台服务')}
-              meta={t('安装、更新和移除需要管理员授权。')}
-            >
+            <SettingRow title={t('Windows 后台服务')} meta={t('安装、更新和移除需要管理员授权。')}>
               <div className="flex flex-wrap items-center gap-2">
                 <Badge>
                   <span
@@ -701,7 +665,9 @@ export function SettingsPage({
           <Card>
             <SettingRow
               title={t('修饰键映射模式')}
-              help={t('统一 Mac 与 Windows / Linux 的常用编辑快捷键，仅作用于发往接收端的键盘输入。')}
+              help={t(
+                '统一 Mac 与 Windows / Linux 的常用编辑快捷键，仅作用于发往接收端的键盘输入。',
+              )}
               meta={
                 !isHost
                   ? state.connected
@@ -744,7 +710,11 @@ export function SettingsPage({
                   { side: 'top' as ScreenSide, pos: 'col-start-2 row-start-1', label: t('上方') },
                   { side: 'left' as ScreenSide, pos: 'col-start-1 row-start-2', label: t('左侧') },
                   { side: 'right' as ScreenSide, pos: 'col-start-3 row-start-2', label: t('右侧') },
-                  { side: 'bottom' as ScreenSide, pos: 'col-start-2 row-start-3', label: t('下方') },
+                  {
+                    side: 'bottom' as ScreenSide,
+                    pos: 'col-start-2 row-start-3',
+                    label: t('下方'),
+                  },
                 ] as const
               ).map((tile) => {
                 const selected = displayedSide === tile.side
@@ -771,7 +741,9 @@ export function SettingsPage({
                           : 'border-dashed border-input bg-muted/40 text-muted-foreground hover:border-foreground hover:text-foreground',
                     )}
                   >
-                    <span className="max-w-[150px] truncate">{selected ? hostName : tile.label}</span>
+                    <span className="max-w-[150px] truncate">
+                      {selected ? hostName : tile.label}
+                    </span>
                     {selected && (
                       <span className="mt-0.5 text-[11px] font-normal text-muted-foreground">
                         {t('键鼠提供端')}
@@ -800,7 +772,7 @@ export function SettingsPage({
                 onValueChange={(v) => isHost && patch({ layoutSide: v as Config['layoutSide'] })}
                 disabled={locked || !isHost}
                 options={[
-                  { value: 'off', label: t('关闭鼠标边缘跨屏，仅使用按钮和快捷键') },
+                  { value: 'off', label: t('关闭鼠标边缘跨屏，仅使用按钮和托盘菜单') },
                   { value: 'left', label: t('左侧') },
                   { value: 'right', label: t('右侧') },
                   { value: 'top', label: t('上方') },
@@ -816,7 +788,9 @@ export function SettingsPage({
                   ? t('此设置由键鼠提供端管理。')
                   : delayUnavailable
                     ? t('使用独立屏幕且画面模式不是跟随时，停留时间不生效，到达边缘即切换。')
-                    : t('鼠标停在屏幕边缘达到此时间才切换，0 秒为立即切换。按钮和快捷键不受影响。')
+                    : t(
+                        '鼠标停在屏幕边缘达到此时间才切换，0 秒为立即切换。按钮和托盘菜单不受影响。',
+                      )
               }
             >
               <FlatSelect
@@ -830,7 +804,9 @@ export function SettingsPage({
             </SettingRow>
             <SettingRow
               title={t('鼠标跨屏时，共用显示器如何切换')}
-              help={t('边缘不会切换显示器输入源时，仅转移键鼠；按钮和快捷键始终用于切换共用屏幕画面。')}
+              help={t(
+                '边缘不会切换显示器输入源时，仅转移键鼠；按钮和托盘菜单始终用于切换共用屏幕画面。',
+              )}
             >
               <FlatSelect
                 value={displayedVideo}
@@ -839,9 +815,8 @@ export function SettingsPage({
                 }
                 disabled={locked || !isHost || state.config.displayMethod === 'signal'}
                 options={[
-                  { value: 'manual', label: t('画面仅手动切换，边缘只转移键鼠（推荐）') },
-                  { value: 'follow', label: t('允许边缘跟随键鼠切换画面') },
-                  { value: 'keep', label: t('目标有独立屏幕时仅转移键鼠，否则允许边缘切换画面') },
+                  { value: 'follow', label: t('允许边缘跟随键鼠切换画面（推荐）') },
+                  { value: 'manual', label: t('画面仅手动切换，边缘只转移键鼠') },
                 ]}
                 className="w-[280px]"
               />
@@ -871,7 +846,9 @@ export function SettingsPage({
               <p>
                 {state.preview
                   ? t('请在桌面 App 中导出诊断日志。')
-                  : t('日志跨重启保留，最多 5 个文件、每个 2 MB。导出文件包含版本、运行状态与近期日志。')}
+                  : t(
+                      '日志跨重启保留，最多 5 个文件、每个 2 MB。导出文件包含版本、运行状态与近期日志。',
+                    )}
               </p>
               <p>{t('包含设备名和局域网地址；不收集键鼠操作或剪贴板内容，配对码与私钥会过滤。')}</p>
             </HelpTip>
@@ -973,11 +950,7 @@ export function SettingsPage({
             <Button variant="soft" size="sm" disabled={locked} onClick={reset}>
               {t('放弃修改')}
             </Button>
-            <Button
-              size="sm"
-              disabled={locked || reservedShortcut || !!lockShortcutIssue}
-              onClick={submitSave}
-            >
+            <Button size="sm" disabled={locked || !!lockShortcutIssue} onClick={submitSave}>
               {displayOnly ? t('保存切换设置') : t('保存共享设置')}
             </Button>
           </div>

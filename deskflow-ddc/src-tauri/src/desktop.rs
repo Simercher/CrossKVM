@@ -660,86 +660,6 @@ fn quit_from(app: &tauri::AppHandle, source: &'static str) {
         }
     });
 }
-fn sync_shortcuts(app: tauri::AppHandle, runtime: Arc<Runtime>) {
-    tauri::async_runtime::spawn(async move {
-        let mut current = String::new();
-        let mut delay = Duration::from_secs(1);
-        let mut retry = tokio::time::Instant::now();
-        let mut wanted_before = String::new();
-        let mut interval = tokio::time::interval(Duration::from_millis(250));
-        loop {
-            tokio::select! {
-                _ = runtime.shutdown.cancelled() => break,
-                _ = interval.tick() => {}
-            }
-            let wanted = runtime.shortcut().await.unwrap_or_default();
-            if wanted != wanted_before {
-                if !current.is_empty() {
-                    let _ = app.global_shortcut().unregister(current.as_str());
-                    runtime
-                        .trace(
-                            "shortcut.unregistered",
-                            json!({"shortcut":current,"backend":"system"}),
-                        )
-                        .await;
-                    current.clear();
-                }
-                wanted_before = wanted.clone();
-                retry = tokio::time::Instant::now();
-                delay = Duration::from_secs(1);
-            }
-            if wanted.is_empty() || !current.is_empty() || tokio::time::Instant::now() < retry {
-                continue;
-            }
-            let rt = runtime.clone();
-            let registration =
-                app.global_shortcut()
-                    .on_shortcut(wanted.as_str(), move |_, _, event| {
-                        if event.state() == ShortcutState::Pressed {
-                            let received = std::time::Instant::now();
-                            if rt.ensure_switch_available_at(received).is_err() {
-                                return;
-                            }
-                            let rt = rt.clone();
-                            tauri::async_runtime::spawn(async move {
-                                let s = rt.snapshot().await;
-                                let eligible = rt.shortcut().await.is_some();
-                                rt.trace("shortcut.pressed", json!({"backend":"system","active":s.active_device_id,"role":s.config.role,"eligible":eligible})).await;
-                                if eligible && rt.ensure_switch_available_at(received).is_ok() {
-                                    if let Err(e) = rt.toggle().await {
-                                        rt.log_failure("", &e).await;
-                                    }
-                                }
-                            });
-                        }
-                    });
-            match registration {
-                Ok(()) => {
-                    runtime
-                        .trace(
-                            "shortcut.registered",
-                            json!({"shortcut":wanted,"backend":"system"}),
-                        )
-                        .await;
-                    current = wanted;
-                    delay = Duration::from_secs(1);
-                }
-                Err(e) => {
-                    if delay == Duration::from_secs(1) {
-                        runtime
-                            .log("error", &format!("快捷键注册失败，将自动重试：{e}"))
-                            .await;
-                    }
-                    retry = tokio::time::Instant::now() + delay;
-                    delay = (delay * 2).min(Duration::from_secs(30));
-                }
-            }
-        }
-        if !current.is_empty() {
-            let _ = app.global_shortcut().unregister(current.as_str());
-        }
-    });
-}
 fn sync_lock_shortcut(app: tauri::AppHandle, runtime: Arc<Runtime>) {
     tauri::async_runtime::spawn(async move {
         let mut current = String::new();
@@ -983,7 +903,6 @@ pub fn run() {
                     let _ = handle.emit_to("main", "bridge-state", snapshot);
                 }
             });
-            sync_shortcuts(app.handle().clone(), runtime.clone());
             sync_lock_shortcut(app.handle().clone(), runtime.clone());
             display_source::start(app.handle().clone(), runtime.clone());
             clipboard_notice::start(app.handle().clone(), runtime.clone());

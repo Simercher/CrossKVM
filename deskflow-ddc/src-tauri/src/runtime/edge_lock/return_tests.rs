@@ -134,7 +134,11 @@ async fn input_that_only_lost_its_connection_goes_back_by_itself_while_locked() 
 async fn a_crossing_cancelled_by_the_lock_changes_nothing_else() {
     for locked_before in [true, false] {
         let f = Fixture::new(PeerDdc::Fails).await;
-        f.video("keep").await;
+        f.video("manual").await;
+        // Input-only edges are open towards a peer with a screen of its own.
+        let mut state = f.runtime.inner.lock().await;
+        state.state.peer.as_mut().unwrap().retained_display = true;
+        drop(state);
         let link = f.link().await;
         let protection = &f.runtime.switch_protection;
         // Input waits for its way back, and the peer may still run an old command.

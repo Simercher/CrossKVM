@@ -121,7 +121,7 @@ export function MonitorTopology({
   const videoMode =
     state.config.role === 'host'
       ? state.config.crossScreenVideo
-      : (state.sessionLayout?.video ?? 'manual')
+      : (state.sessionLayout?.video ?? 'follow')
 
   const modeLabel =
     state.config.displayMethod === 'peer-ddc'
@@ -160,8 +160,7 @@ export function MonitorTopology({
       : (state.sessionLayout?.hostSide ?? 'off')
   const isHost = state.config.role === 'host'
   const peerOnLeft =
-    !displayOnly &&
-    ((hostSide === 'left' && !isHost) || (hostSide === 'right' && isHost))
+    !displayOnly && ((hostSide === 'left' && !isHost) || (hostSide === 'right' && isHost))
 
   const localHasInternalDisplay =
     state.cursorDisplays.some((d) => d.internal) ||
@@ -178,20 +177,14 @@ export function MonitorTopology({
     name: localDisplayName,
     fullName: state.config.deviceName,
     subtitle: `${t('本机')} · ${
-      displayOnly
-        ? t('仅控制输入源')
-        : state.config.role === 'host'
-          ? t('提供键鼠')
-          : t('接收键鼠')
+      displayOnly ? t('仅控制输入源') : state.config.role === 'host' ? t('提供键鼠') : t('接收键鼠')
     }`,
     inputBadge: localInputBadge,
     hasPicture: localHasPicture,
     hasInput: localHasInput,
     online: ready,
     isLaptop: localIsLaptop,
-    title: disabled
-      ? state.config.deviceName
-      : t('点击切换到 {name}', { name: localDisplayName }),
+    title: disabled ? state.config.deviceName : t('点击切换到 {name}', { name: localDisplayName }),
   }
 
   const peerNode = {
@@ -441,10 +434,8 @@ export function MonitorTopology({
             : !ready
               ? t('控制连接与键鼠引擎就绪后可切换，请先完成配对并开始共享。')
               : videoMode === 'manual'
-                ? t('边缘只转移键鼠，画面由快捷键或按钮切换')
-                : videoMode === 'keep'
-                  ? t('按独立屏幕配置转移键鼠')
-                  : t('已启用鼠标跨屏时跟随切换画面')}
+                ? t('边缘只转移键鼠，画面由按钮或托盘菜单切换')
+                : t('已启用鼠标跨屏时跟随切换画面')}
         </span>
         <div className="flex shrink-0 items-center gap-3">
           {sourceActionsVisible && state.config.displayMethod !== 'signal' && (

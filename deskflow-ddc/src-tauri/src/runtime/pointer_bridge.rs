@@ -1,7 +1,7 @@
 use super::*;
 
 fn poll_landing_allowed(s: &Snapshot, command_pending: bool) -> bool {
-    keep_mode(s)
+    input_only_edges(s)
         && s.engine == "ready"
         && s.active_device_id.as_deref() == Some(&s.device_id)
         && s.display_device_id.as_deref() == s.peer.as_ref().map(|p| p.id.as_str())
@@ -19,7 +19,7 @@ impl Runtime {
         let s = self.snapshot().await;
         ensure!(self.current(link), "共享会话已结束");
         ensure!(
-            keep_mode(&s)
+            input_only_edges(&s)
                 && s.engine == "ready"
                 && s.active_device_id.as_deref() == Some(&s.device_id)
                 && s.display_device_id.as_deref() == Some(&s.device_id)
@@ -323,7 +323,7 @@ impl Runtime {
                 let (running, selected) = {
                     let i = this.inner.lock().await;
                     let s = &i.state;
-                    let enabled = keep_mode(s)
+                    let enabled = input_only_edges(s)
                         && s.engine == "ready"
                         && (!s.switching || this.switch_protection.settling())
                         && s.active_device_id.as_ref() == Some(&s.device_id)
@@ -620,7 +620,6 @@ pub(super) mod tests {
             system_events: crate::system_events::Events::default(),
             topology_ready: watch::channel(true).0,
             display_recovery: Mutex::new(display_recovery::DisplayRecovery::default()),
-            display_only_history: Mutex::new(display_only::ToggleHistory::default()),
             link: Mutex::new(None),
             engine: Mutex::new(None),
             output_lease: Mutex::new(None),
@@ -654,136 +653,133 @@ pub(super) mod tests {
 
     #[cfg(target_os = "macos")]
     #[tokio::test]
-    async fn native_return_preserves_motion_and_video_for_manual_and_keep() {
+    async fn native_return_preserves_motion_and_video_with_input_only_edges() {
         use std::os::unix::fs::PermissionsExt;
-        for video in ["manual", "keep"] {
-            for method in [DisplayMethod::Ddc, DisplayMethod::Signal] {
-                let dir = tempfile::tempdir().unwrap();
-                let rt = fixture(dir.path(), "host");
-                let local = rt.snapshot().await.device_id;
-                {
-                    let mut i = rt.inner.lock().await;
-                    i.state.engine = "ready".into();
-                    i.state.config.display_method = method;
-                    i.state.config.retained_display_id = "1".into();
-                    i.state.session_layout = Some(Layout {
-                        host_side: "left".into(),
-                        video: video.into(),
-                    });
-                    i.state.active_device_id = Some("receiver".into());
-                    i.state.peer = Some(Peer {
-                        id: "receiver".into(),
-                        name: "Windows".into(),
-                        platform: "win32".into(),
-                        fingerprint: "a".repeat(64),
-                        file_transfer: false,
-                        lock_control: false,
-                        input_configured: true,
-                        retained_display: false,
-                        modifier_mapping: ModifierMapping::Original,
-                    });
-                    i.state.cursor_displays = vec![
-                        Panel {
-                            id: "1".into(),
-                            name: "Internal".into(),
-                            internal: true,
-                            bounds: pointer::Bounds {
-                                x: 0.0,
-                                y: 0.0,
-                                width: 1512.0,
-                                height: 982.0,
-                            },
+        for method in [DisplayMethod::Ddc, DisplayMethod::Signal] {
+            let dir = tempfile::tempdir().unwrap();
+            let rt = fixture(dir.path(), "host");
+            let local = rt.snapshot().await.device_id;
+            {
+                let mut i = rt.inner.lock().await;
+                i.state.engine = "ready".into();
+                i.state.config.display_method = method;
+                i.state.config.retained_display_id = "1".into();
+                i.state.session_layout = Some(Layout {
+                    host_side: "left".into(),
+                    video: "manual".into(),
+                });
+                i.state.active_device_id = Some("receiver".into());
+                i.state.peer = Some(Peer {
+                    id: "receiver".into(),
+                    name: "Windows".into(),
+                    platform: "win32".into(),
+                    fingerprint: "a".repeat(64),
+                    file_transfer: false,
+                    lock_control: false,
+                    input_configured: true,
+                    retained_display: false,
+                    modifier_mapping: ModifierMapping::Original,
+                });
+                i.state.cursor_displays = vec![
+                    Panel {
+                        id: "1".into(),
+                        name: "Internal".into(),
+                        internal: true,
+                        bounds: pointer::Bounds {
+                            x: 0.0,
+                            y: 0.0,
+                            width: 1512.0,
+                            height: 982.0,
                         },
-                        Panel {
-                            id: "3".into(),
-                            name: "Shared".into(),
-                            internal: false,
-                            bounds: pointer::Bounds {
-                                x: 1512.0,
-                                y: 80.0,
-                                width: 1920.0,
-                                height: 1080.0,
-                            },
+                    },
+                    Panel {
+                        id: "3".into(),
+                        name: "Shared".into(),
+                        internal: false,
+                        bounds: pointer::Bounds {
+                            x: 1512.0,
+                            y: 80.0,
+                            width: 1920.0,
+                            height: 1080.0,
                         },
-                    ];
-                }
-                let entry = Point {
-                    x: 3426.0,
-                    y: 600.0,
-                };
-                let moved = Point {
-                    x: 3406.0,
-                    y: 610.0,
-                };
-                rt.platform
-                    .test_return_samples(vec![None, Some(entry), Some(moved), Some(moved)]);
-                let helper = rt.platform.resources.join("native/bin/mac-hotkey");
-                std::fs::create_dir_all(helper.parent().unwrap()).unwrap();
-                std::fs::write(
-                    &helper,
-                    "#!/bin/sh\n[ \"$1\" = pointer ] || exit 9\necho \"$*\" >> \"$0.calls\"\n",
-                )
-                .unwrap();
-                std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o700)).unwrap();
-                let (remote, mut requests) = attach_with_requests(&rt).await;
-                let link = rt.link.lock().await.clone().unwrap();
-                rt.observe_transition(
-                    &link,
-                    Transition {
-                        from: "receiver".into(),
-                        to: local.clone(),
-                        position: Some(entry),
                     },
-                )
-                .await;
-                let calls = std::fs::read_to_string(helper.with_extension("calls")).unwrap();
-                let args: Vec<_> = calls.split_whitespace().collect();
-                assert_eq!(args.len(), 3, "one movement-only correction");
-                assert_eq!(args[0], "pointer");
-                assert_eq!(args[1].parse::<f64>().unwrap(), 1485.0);
-                assert!(
-                    (args[2].parse::<f64>().unwrap() - (600.0 / 1159.0 * 981.0 + 10.0)).abs()
-                        < 1e-9
-                );
-                let s = rt.snapshot().await;
-                assert_eq!(s.active_device_id.as_ref(), Some(&local));
-                assert_eq!(s.display_device_id.as_deref(), Some("receiver"));
-                assert_eq!(s.display_status, "commanded");
-                while let Ok(message) = requests.try_recv() {
-                    assert!(
-                        matches!(message, Incoming::Event { .. }),
-                        "no peer landing or video request"
-                    );
-                }
-                assert!(!rt.platform.mac_ddc_helper().exists());
-                // A duplicate transition and the ordinary pointer poll must
-                // never pull a cursor already inside the retained screen back.
-                rt.platform.test_return_samples(vec![Some(Point {
-                    x: 1400.0,
-                    y: 500.0,
-                })]);
-                rt.observe_transition(
-                    &link,
-                    Transition {
-                        from: "receiver".into(),
-                        to: local.clone(),
-                        position: Some(entry),
-                    },
-                )
-                .await;
-                rt.land(link.id).await.unwrap();
-                assert_eq!(
-                    std::fs::read_to_string(helper.with_extension("calls")).unwrap(),
-                    calls
-                );
-                rt.active_session.store(link.id + 1, Ordering::Release);
-                assert!(rt.land_at(link.id, Some(entry)).await.is_err());
-                assert_eq!(
-                    std::fs::read_to_string(helper.with_extension("calls")).unwrap(),
-                    calls
-                );
-                remote.close();
+                ];
             }
+            let entry = Point {
+                x: 3426.0,
+                y: 600.0,
+            };
+            let moved = Point {
+                x: 3406.0,
+                y: 610.0,
+            };
+            rt.platform
+                .test_return_samples(vec![None, Some(entry), Some(moved), Some(moved)]);
+            let helper = rt.platform.resources.join("native/bin/mac-hotkey");
+            std::fs::create_dir_all(helper.parent().unwrap()).unwrap();
+            std::fs::write(
+                &helper,
+                "#!/bin/sh\n[ \"$1\" = pointer ] || exit 9\necho \"$*\" >> \"$0.calls\"\n",
+            )
+            .unwrap();
+            std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o700)).unwrap();
+            let (remote, mut requests) = attach_with_requests(&rt).await;
+            let link = rt.link.lock().await.clone().unwrap();
+            rt.observe_transition(
+                &link,
+                Transition {
+                    from: "receiver".into(),
+                    to: local.clone(),
+                    position: Some(entry),
+                },
+            )
+            .await;
+            let calls = std::fs::read_to_string(helper.with_extension("calls")).unwrap();
+            let args: Vec<_> = calls.split_whitespace().collect();
+            assert_eq!(args.len(), 3, "one movement-only correction");
+            assert_eq!(args[0], "pointer");
+            assert_eq!(args[1].parse::<f64>().unwrap(), 1485.0);
+            assert!(
+                (args[2].parse::<f64>().unwrap() - (600.0 / 1159.0 * 981.0 + 10.0)).abs() < 1e-9
+            );
+            let s = rt.snapshot().await;
+            assert_eq!(s.active_device_id.as_ref(), Some(&local));
+            assert_eq!(s.display_device_id.as_deref(), Some("receiver"));
+            assert_eq!(s.display_status, "commanded");
+            while let Ok(message) = requests.try_recv() {
+                assert!(
+                    matches!(message, Incoming::Event { .. }),
+                    "no peer landing or video request"
+                );
+            }
+            assert!(!rt.platform.mac_ddc_helper().exists());
+            // A duplicate transition and the ordinary pointer poll must
+            // never pull a cursor already inside the retained screen back.
+            rt.platform.test_return_samples(vec![Some(Point {
+                x: 1400.0,
+                y: 500.0,
+            })]);
+            rt.observe_transition(
+                &link,
+                Transition {
+                    from: "receiver".into(),
+                    to: local.clone(),
+                    position: Some(entry),
+                },
+            )
+            .await;
+            rt.land(link.id).await.unwrap();
+            assert_eq!(
+                std::fs::read_to_string(helper.with_extension("calls")).unwrap(),
+                calls
+            );
+            rt.active_session.store(link.id + 1, Ordering::Release);
+            assert!(rt.land_at(link.id, Some(entry)).await.is_err());
+            assert_eq!(
+                std::fs::read_to_string(helper.with_extension("calls")).unwrap(),
+                calls
+            );
+            remote.close();
         }
     }
 
@@ -1282,7 +1278,7 @@ pub(super) mod tests {
             });
         }
         // Only a same-target write is allowed. A read or key injection must not
-        // be used to infer the toggle target from stale VCP/keyboard state.
+        // come first: the input is here already and the target is known.
         let helper = runtime.platform.mac_ddc_helper();
         std::fs::create_dir_all(helper.parent().unwrap()).unwrap();
         std::fs::write(
@@ -1303,7 +1299,7 @@ pub(super) mod tests {
                 {
                     assert_eq!(
                         method, "set-input",
-                        "Automatic VCP reads must not select the toggle target"
+                        "No automatic VCP read comes before the command"
                     );
                     assert_eq!(payload, json!(target));
                     remote.reply(id, Ok(json!(true))).await.unwrap();
@@ -1312,7 +1308,7 @@ pub(super) mod tests {
             }
             panic!("No return-to-Mac picture command");
         });
-        runtime.toggle().await.unwrap();
+        runtime.switch_to(true).await.unwrap();
         let remote = receiver.await.unwrap();
         let state = runtime.snapshot().await;
         assert_eq!(state.active_device_id, Some(local.clone()));
@@ -1570,7 +1566,6 @@ pub(super) mod tests {
             crate::switching::decide(crate::switching::Policy {
                 explicit: false,
                 manual: true,
-                keep: true,
                 target_retained: false,
                 video_source: Some("receiver"),
                 target: "receiver",

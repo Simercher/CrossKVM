@@ -3,14 +3,38 @@ import { configSchema, defaultConfig } from '../src/shared/config'
 import { actionSchema } from '../src/shared/actions'
 
 describe('desktop frontend configuration', () => {
-  it('starts with manual video switching and the 0.2 ports', () => {
+  it('starts with input and display switching together and the 0.2 ports', () => {
     const config = defaultConfig('desktop')
     expect(configSchema.parse(config)).toEqual(config)
-    expect(config.crossScreenVideo).toBe('manual')
+    expect(config.crossScreenVideo).toBe('follow')
     expect([config.controlPort, config.deskflowPort]).toEqual([49729, 24801])
-    expect(config.shortcut).toBe('control+alt+F10')
     const { crossScreenVideo: _, ...withoutPolicy } = config
-    expect(configSchema.parse(withoutPolicy).crossScreenVideo).toBe('manual')
+    expect(configSchema.parse(withoutPolicy).crossScreenVideo).toBe('follow')
+  })
+
+  it('turns the removed automatic choice into switching together and keeps an explicit one', () => {
+    const config = defaultConfig('desktop')
+    const loaded = (crossScreenVideo: string) =>
+      configSchema.parse({ ...config, crossScreenVideo }).crossScreenVideo
+    expect([loaded('keep'), loaded('follow'), loaded('manual')]).toEqual([
+      'follow',
+      'follow',
+      'manual',
+    ])
+    expect(configSchema.safeParse({ ...config, crossScreenVideo: 'other' }).success).toBe(false)
+    const { layoutSide: _side, crossScreenVideo: _video, ...legacy } = config
+    expect(configSchema.parse({ ...legacy, internalScreenSide: 'left' })).toMatchObject({
+      layoutSide: 'left',
+      crossScreenVideo: 'follow',
+      retainedDisplayId: '',
+    })
+  })
+
+  it('drops the removed switch hotkey from older settings and changes nothing else', () => {
+    const config = { ...defaultConfig('desktop'), peerAddress: 'pc.local' }
+    expect(config).not.toHaveProperty('shortcut')
+    for (const shortcut of ['control+alt+F10', 'control+alt+shift+F12'])
+      expect(configSchema.parse({ ...config, shortcut })).toEqual(config)
   })
 
   it('does not share mutable defaults between drafts', () => {

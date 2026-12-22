@@ -73,8 +73,9 @@ describe('edge dwell time', () => {
 
   it('says when the current video mode cannot apply it', () => {
     const notice = '停留时间不生效'
-    for (const crossScreenVideo of ['manual', 'keep'] as const)
-      expect(renderPointer({ retainedDisplayId: 'internal', crossScreenVideo })).toContain(notice)
+    expect(renderPointer({ retainedDisplayId: 'internal', crossScreenVideo: 'manual' })).toContain(
+      notice,
+    )
     expect(
       renderPointer({ retainedDisplayId: 'internal', crossScreenVideo: 'follow' }),
     ).not.toContain(notice)

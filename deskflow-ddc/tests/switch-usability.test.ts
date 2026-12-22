@@ -10,7 +10,12 @@ import { RuntimeError } from '../src/components/RuntimeError'
 
 function makeState(): Snapshot {
   return {
-    config: { ...defaultConfig('Mac'), displayMethod: 'signal', outputId: 'external' },
+    config: {
+      ...defaultConfig('Mac'),
+      displayMethod: 'signal',
+      outputId: 'external',
+      crossScreenVideo: 'manual',
+    },
     platform: 'darwin',
     deviceId: 'local',
     addresses: [],

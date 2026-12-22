@@ -1,14 +1,14 @@
 import { locale } from './index'
 
 const exactRuntimeMessages: Record<string, string> = {
-  '键鼠已切换': 'Keyboard & mouse switched',
-  '设置已保存': 'Settings saved',
-  '对端连接已断开': 'Peer connection closed',
-  '对端已断开': 'Peer disconnected',
-  '共享已停止': 'Sharing stopped',
-  '共享会话已结束': 'Sharing session ended',
-  '配对认证失败': 'Pairing authentication failed',
-  '配对超时': 'Pairing timed out',
+  键鼠已切换: 'Keyboard & mouse switched',
+  设置已保存: 'Settings saved',
+  对端连接已断开: 'Peer connection closed',
+  对端已断开: 'Peer disconnected',
+  共享已停止: 'Sharing stopped',
+  共享会话已结束: 'Sharing session ended',
+  配对认证失败: 'Pairing authentication failed',
+  配对超时: 'Pairing timed out',
   '已通过 6 位短配对码完成新设备认证并下发加密密钥':
     'Authenticated new device via 6-digit pairing code and provisioned long-term encryption key',
   '短配对码已过期，请在提供端刷新后重试':
@@ -37,26 +37,23 @@ const exactRuntimeMessages: Record<string, string> = {
     'Diagnostic logs exported (pairing codes and private keys excluded)',
   '开始共享前请先停止旧版或独立 Deskflow 的共享。':
     'Please stop any legacy or standalone Deskflow instance before starting sharing.',
-  '已取消当前剪贴板文件同步': 'Cancelled current clipboard file sync',
+  已取消当前剪贴板文件同步: 'Cancelled current clipboard file sync',
   '引擎状态通道已断开，已停止本次共享': 'Engine status channel disconnected; sharing stopped',
   '引擎连接证书与配对身份不一致，已停止共享':
     'Engine certificate does not match paired identity; sharing stopped',
   '仅切换显示器已启用：不建立局域网连接，不启动 Deskflow，不同步键鼠。输入源指令由本机发送，能否往返切换取决于显示器和连接链路。实际画面未验证。':
     'Display Only mode enabled: no LAN connection, no Deskflow engine, no input sync. Input commands are sent locally; round-trip switching depends on your monitor and cable.',
-  '输入源读回值可能滞后，本次按最近已发送的目标反向切换；请以实际画面为准':
-    'Read-back input value may lag; toggled opposite to the last sent target. Check your actual monitor screen.',
   '正在切换或等待显示器稳定，请稍后重试':
     'Switching or waiting for monitor to settle; please retry shortly',
-  '目标没有可见屏幕，请使用快捷键或按钮切换画面':
-    'Target has no visible screen; use the hotkey or button to switch display',
+  '目标没有可见屏幕，请使用按钮或托盘菜单切换画面':
+    'Target has no visible screen; use the buttons or the tray menu to switch display',
   '由对端代理 DDC 切屏仅支持完整共享模式':
     'Peer DDC Proxy switching is only available in Full Sharing mode',
   '两端都选择了“由对端代理 DDC 切屏”，至少需要一端启用 DDC/CI 切屏':
     'Both computers selected Peer DDC Proxy; at least one side must use DDC/CI',
   '“由对端代理 DDC 切屏”要求对端启用 DDC/CI 切屏，不能与 Signal Switch 信号切屏搭配使用':
     'Peer DDC Proxy requires the peer to use DDC/CI and cannot be paired with Signal Switch',
-  '由对端代理 DDC 模式不在本机读取 DDC 输入':
-    'Peer DDC Proxy mode does not read DDC input locally',
+  '由对端代理 DDC 模式不在本机读取 DDC 输入': 'Peer DDC Proxy mode does not read DDC input locally',
   '对端身份消息不兼容（可能是版本差异导致，如不支持新的切屏方式），请将两端更新到相同版本':
     'Incompatible peer identity message (likely a version mismatch with a newer display switching mode); please update both computers to the same version',
   '通过 DDC 端从非活动输入口代理切屏失败：当前显示器可能不支持从非活动口接收 DDC，可尝试关闭显示器 OSD 的 DP Deep Sleep，或将无 DDC 一端改为「Signal Switch 信号切屏」启用混合模式':
@@ -65,6 +62,8 @@ const exactRuntimeMessages: Record<string, string> = {
     'Peer DDC proxy switch failed: check the DDC peer’s monitor connection and input settings. If switching back from an inactive input fails, disable DP Deep Sleep in the monitor OSD or use "Signal Switch"',
   '输入源尚未切到目标电脑：当前显示器可能不支持从非活动口接收 DDC，可尝试关闭显示器 OSD 的 DP Deep Sleep，或将无 DDC 一端改为「Signal Switch 信号切屏」启用混合模式':
     'Monitor input has not switched to the target computer: your monitor may ignore DDC on inactive inputs. Try disabling DP Deep Sleep in the monitor OSD, or switch the non-DDC computer to "Signal Switch" for hybrid mode',
+  '有一端使用自动选源兜底，画面只能手动切换；请在键鼠提供端的跨屏设置中选择“画面仅手动切换，边缘只转移键鼠”，保存后重新开始共享':
+    'One computer uses Signal Switch, so the display can only be switched manually. On the host, choose "Manual display switch only — edge moves keyboard & mouse" in the edge switching settings, save, then start sharing again',
   '输入源指令已发送，稳定等待已超时；暂未确认实际画面，可稍后重试':
     'Input switch command sent, but settling timed out; actual display input is not confirmed yet, please retry shortly',
   '输入源指令已发送，但显示器仍停留在原画面（可能触发了显示器自动选源回弹或目标口暂无信号），已校正当前画面来源':
@@ -81,7 +80,7 @@ const exactRuntimeMessages: Record<string, string> = {
     'The keyboard and mouse connection is back, but they could not return to the other computer by themselves. Please switch again',
   '电脑已唤醒，但没有检测到亮起的屏幕；屏幕亮起后才会切回画面并接受新连接':
     'The computer is awake, but no lit screen was detected; the picture returns and new connections are accepted once a screen turns on',
-  '键鼠和画面已返回键鼠提供端': 'Keyboard, mouse and picture are back on the host computer',
+  键鼠和画面已返回键鼠提供端: 'Keyboard, mouse and picture are back on the host computer',
   '正在返回键鼠提供端，请稍后重试': 'Returning to the host computer, please retry shortly',
   '未能确认外接屏已切换，键鼠和画面已回到键鼠提供端':
     'Could not confirm that the external display switched; keyboard, mouse and picture are back on the host computer',
@@ -93,19 +92,16 @@ const exactRuntimeMessages: Record<string, string> = {
     'Connection lost; keyboard, mouse and picture are back on the host computer',
   '连接已断开，无法确认画面是否已回到键鼠提供端；如果看不到画面，请使用显示器自身的按键选择键鼠提供端的输入源':
     'Connection lost, and the picture could not be confirmed on the host computer. If you cannot see it, use the buttons on the monitor to select the host computer’s input',
-  '边界锁定快捷键格式无效': 'The edge lock hotkey is not valid',
-  '边界锁定快捷键与切换快捷键相同，请选择其他组合':
-    'The edge lock hotkey is the same as the switch hotkey. Choose another combination',
+  边界锁定快捷键格式无效: 'The edge lock hotkey is not valid',
   '边界锁定快捷键与锁定 Windows 接收端的快捷键相同，请选择其他组合':
     'The edge lock hotkey is the same as the hotkey that locks the Windows receiver. Choose another combination',
   '键鼠引擎没有确认边界锁定的更改，边界可能仍被锁定；请重试，若仍失败请重新开始共享':
     'The engine did not confirm the edge lock change, so the edges may still be locked. Try again, or restart sharing if it keeps failing',
   '共享运行时，当前系统只能用快捷键更改边界锁定':
     'While sharing, this system can only change the edge lock with the hotkey',
-  '控制台会话切换后无法重启服务引擎':
+  控制台会话切换后无法重启服务引擎:
     'Failed to restart service engine after Windows console session switch',
-  '后台服务只接受用户会话':
-    'Background service only accepts interactive user sessions',
+  后台服务只接受用户会话: 'Background service only accepts interactive user sessions',
 }
 
 const patternRuntimeMessages: Array<[RegExp, (...args: string[]) => string]> = [
@@ -120,8 +116,14 @@ const patternRuntimeMessages: Array<[RegExp, (...args: string[]) => string]> = [
   ],
   [/^已与 (.+?) 建立加密连接$/, (_, name) => `Encrypted connection established with ${name}`],
   [/^启动检查：(.+)$/, (_, detail) => `Startup check: ${translateRuntimeMessage(detail)}`],
-  [/^控制监听失败：(.+)$/, (_, detail) => `Control listener failed: ${translateRuntimeMessage(detail)}`],
-  [/^广播设备失败：(.+)$/, (_, detail) => `Failed to advertise device: ${translateRuntimeMessage(detail)}`],
+  [
+    /^控制监听失败：(.+)$/,
+    (_, detail) => `Control listener failed: ${translateRuntimeMessage(detail)}`,
+  ],
+  [
+    /^广播设备失败：(.+)$/,
+    (_, detail) => `Failed to advertise device: ${translateRuntimeMessage(detail)}`,
+  ],
   [
     /^设备发现不可用，仍可使用主机名或 IP：(.+)$/,
     (_, detail) =>
@@ -153,12 +155,9 @@ const patternRuntimeMessages: Array<[RegExp, (...args: string[]) => string]> = [
   ],
   [/^托盘操作失败：(.+)$/, (_, detail) => `Tray action failed: ${translateRuntimeMessage(detail)}`],
   [
-    /^快捷键注册失败，将自动重试：(.+)$/,
-    (_, detail) => `Failed to register hotkey (will retry): ${translateRuntimeMessage(detail)}`,
-  ],
-  [
     /^锁屏快捷键注册失败，将自动重试：(.+)$/,
-    (_, detail) => `Failed to register lock hotkey (will retry): ${translateRuntimeMessage(detail)}`,
+    (_, detail) =>
+      `Failed to register lock hotkey (will retry): ${translateRuntimeMessage(detail)}`,
   ],
   [
     /^边界锁定快捷键注册失败，将自动重试：(.+)$/,

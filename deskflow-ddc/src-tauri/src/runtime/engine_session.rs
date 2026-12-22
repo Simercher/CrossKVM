@@ -187,7 +187,6 @@ impl Runtime {
             )
         };
         if c.role == "client" {
-            c.shortcut = peer.shortcut.clone();
             c.modifier_mapping = peer.modifier_mapping;
             c.clipboard = peer.clipboard;
             c.clipboard_megabytes = peer.clipboard_megabytes;
@@ -348,24 +347,6 @@ impl Runtime {
                     engine::Event::EmergencyReturn => {
                         this.emergency_return(&context).await;
                     }
-                    engine::Event::ShortcutPressed(provider) => {
-                        if this.switch_protection.busy() {
-                            this.trace("switch.suppressed", json!({"entry":"nativeShortcut"}))
-                                .await;
-                            continue;
-                        }
-                        let runtime = this.clone();
-                        let session = context.clone();
-                        let received = std::time::Instant::now();
-                        tokio::spawn(async move {
-                            if let Err(error) = runtime
-                                .native_switch_shortcut_at(&session, &provider, received)
-                                .await
-                            {
-                                runtime.log_failure("", &error).await;
-                            }
-                        });
-                    }
                     engine::Event::EdgeLockPressed(id) => {
                         // The peer's ID is the release; it only re-arms the engine.
                         if host && id == local_device_id {
@@ -522,39 +503,6 @@ impl Runtime {
             }
         });
     }
-    #[cfg(test)]
-    pub(super) async fn native_switch_shortcut(
-        self: &Arc<Self>,
-        link: &Arc<Link>,
-        provider: &str,
-    ) -> Result<()> {
-        self.native_switch_shortcut_at(link, provider, std::time::Instant::now())
-            .await
-    }
-
-    async fn native_switch_shortcut_at(
-        self: &Arc<Self>,
-        link: &Arc<Link>,
-        provider: &str,
-        received: std::time::Instant,
-    ) -> Result<()> {
-        let s = self.snapshot().await;
-        let eligible = self.current(link)
-            && s.connected
-            && s.engine == "ready"
-            && s.config.role == "host"
-            && s.device_id == provider
-            && (s
-                .session_layout
-                .as_ref()
-                .is_some_and(|l| l.video == "manual")
-                || keep_mode(&s));
-        self.trace("shortcut.pressed", json!({"backend":"deskflowNative","active":s.active_device_id,"role":s.config.role,"eligible":eligible,"session":link.id})).await;
-        if eligible && !self.switch_protection.blocks(received) {
-            self.command_switch_target(link, None).await?;
-        }
-        Ok(())
-    }
     pub(super) async fn diagnostic_line(&self, line: &str) {
         let mut i = self.inner.lock().await;
         let now = std::time::Instant::now();
@@ -586,7 +534,7 @@ mod edge_policy_tests {
         let local = base.device_id.clone();
         let peer_id = uuid::Uuid::new_v4().to_string();
         for role in ["host", "client"] {
-            for mode in ["manual", "keep", "follow"] {
+            for mode in ["manual", "follow"] {
                 for side in ["off", "left", "right", "top", "bottom"] {
                     for host_retained in ["", "win-monitor-1"] {
                         for peer_retained in [false, true] {
@@ -649,9 +597,8 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
 
     #[tokio::test]
-    async fn provider_native_shortcut_round_trips_without_receiver_callbacks_and_rejects_stale_events(
-    ) {
-        for mode in ["manual", "keep"] {
+    async fn explicit_switches_round_trip_in_every_mode_and_stop_with_the_session() {
+        for mode in ["manual", "follow"] {
             let directory = tempfile::tempdir().unwrap();
             let runtime = super::super::pointer_bridge::tests::fixture(directory.path(), "host");
             let local = runtime.snapshot().await.device_id;
@@ -706,10 +653,7 @@ mod tests {
                         payload,
                     } = event
                     {
-                        assert_eq!(
-                            method, "set-input",
-                            "The receiver must not be asked to detect or relay the shortcut"
-                        );
+                        assert_eq!(method, "set-input");
                         let next = count.fetch_add(1, Ordering::AcqRel);
                         assert_eq!(
                             payload,
@@ -719,11 +663,6 @@ mod tests {
                     }
                 }
             });
-            runtime
-                .native_switch_shortcut(&link, "wrong-provider")
-                .await
-                .unwrap();
-            assert!(!input.with_extension("calls").exists());
             for step in 0..8 {
                 let target = if step % 2 == 0 {
                     "receiver".to_owned()
@@ -758,7 +697,7 @@ mod tests {
                     )
                     .await;
                 });
-                runtime.native_switch_shortcut(&link, &local).await.unwrap();
+                runtime.command_switch(&link, target.clone()).await.unwrap();
                 observation.await.unwrap();
                 let s = runtime.snapshot().await;
                 assert_eq!(s.active_device_id.as_deref(), Some(target.as_str()));
@@ -766,7 +705,10 @@ mod tests {
                 assert!(!runtime.command_pending.load(Ordering::Acquire));
             }
             link.session.close();
-            runtime.native_switch_shortcut(&link, &local).await.unwrap();
+            assert!(runtime
+                .command_switch(&link, "receiver".into())
+                .await
+                .is_err());
             assert_eq!(writes.load(Ordering::Acquire), 8);
             assert_eq!(
                 std::fs::read_to_string(input.with_extension("calls"))

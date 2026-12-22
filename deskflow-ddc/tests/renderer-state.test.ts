@@ -11,16 +11,16 @@ describe('renderer state races', () => {
       scope = effectScope()
     const editor = scope.run(() => useConfigDraft(() => source.value))!
     try {
-      editor.draft.shortcut = 'control+alt+F9'
+      editor.draft.lockShortcut = 'control+alt+F9'
       source.value = { ...source.value, deskflowPath: '/selected/core' }
       await nextTick()
-      expect(editor.draft.shortcut).toBe('control+alt+F9')
+      expect(editor.draft.lockShortcut).toBe('control+alt+F9')
       expect(editor.draft.deskflowPath).toBe('/selected/core')
       source.value = editor.value()
       await nextTick()
-      source.value = { ...source.value, shortcut: 'control+alt+F10' }
+      source.value = { ...source.value, lockShortcut: 'control+alt+F10' }
       await nextTick()
-      expect(editor.draft.shortcut).toBe('control+alt+F10')
+      expect(editor.draft.lockShortcut).toBe('control+alt+F10')
     } finally {
       scope.stop()
     }

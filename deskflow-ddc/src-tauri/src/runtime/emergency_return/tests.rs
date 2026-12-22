@@ -154,7 +154,7 @@ async fn the_engines_own_line_starts_it() {
     let line =
         format!("[2026-12-23T10:00:00] DEBUG: keyboard broadcasting off: :sb-{host}:sb-{peer}:");
     events
-        .send(engine::output_event(line, false).unwrap())
+        .send(engine::output_event(line).unwrap())
         .await
         .unwrap();
     f.wait_writes(1).await;

@@ -249,7 +249,7 @@ mod tests {
         let switch = tokio::spawn(async move {
             let _action = rt.actions.lock().await;
             let link = rt.link.lock().await.clone().unwrap();
-            rt.command_output_switch(&link, Some(local)).await
+            rt.command_output_switch(&link, local).await
         });
         tokio::time::timeout(Duration::from_secs(3), async {
             loop {

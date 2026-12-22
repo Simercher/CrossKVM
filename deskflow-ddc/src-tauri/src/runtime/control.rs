@@ -308,7 +308,7 @@ mod tests {
         std::fs::create_dir_all(helper.parent().unwrap()).unwrap();
         std::fs::write(&helper, "#!/bin/sh\n[ \"$1\" = pointer ] || exit 9\necho \"$*\" >> \"$0.calls\"\necho positioned\n").unwrap();
         std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o700)).unwrap();
-        for video in ["follow", "manual", "keep"] {
+        for video in ["follow", "manual"] {
             runtime.inner.lock().await.state.session_layout = Some(Layout {
                 host_side: "left".into(),
                 video: video.into(),
@@ -360,7 +360,7 @@ mod tests {
                 .unwrap()
                 .lines()
                 .count(),
-            1 // follow keeps its helper; manual/keep use native receiver bounds
+            1 // follow keeps its helper; manual uses native receiver bounds
         );
         remote.close();
     }
@@ -855,10 +855,7 @@ impl Runtime {
                     } => {
                         if matches!(
                             method.as_str(),
-                            "switch"
-                                | "toggle"
-                                | "confirm-display-source"
-                                | "detect-display-source"
+                            "switch" | "confirm-display-source" | "detect-display-source"
                         ) && this.switch_protection.busy()
                         {
                             let _ = context
@@ -1107,7 +1104,7 @@ impl Runtime {
     ) -> Result<Value> {
         let switches = matches!(
             method,
-            "switch" | "toggle" | "confirm-display-source" | "detect-display-source"
+            "switch" | "confirm-display-source" | "detect-display-source"
         );
         ensure!(
             !switches || !self.switch_protection.blocks(received),
@@ -1116,7 +1113,7 @@ impl Runtime {
         let result = self.request(link, method, payload).await;
         // The peer shows its own message. Whoever sits at the controller needs
         // the notice as well.
-        if let (Err(error), "switch" | "toggle") = (&result, method) {
+        if let (Err(error), "switch") = (&result, method) {
             self.log_failure("", error).await;
         }
         result
@@ -1310,12 +1307,10 @@ impl Runtime {
                 ensure!(self.current(link), "共享会话已结束");
                 Ok(json!(connected))
             }
+            // Only the switch hotkey of a v0.5.0 receiver sends this. No hotkey
+            // switches computers any more, and an error would read as a failure.
             "toggle" => {
-                ensure!(
-                    self.snapshot().await.config.role == "host",
-                    "只有提供端可以协调切换"
-                );
-                self.command_switch_target(link, None).await?;
+                self.trace("switch.peerHotkeyIgnored", json!({})).await;
                 Ok(json!(true))
             }
             "set-input" => {
@@ -1394,7 +1389,10 @@ impl Runtime {
             }
             "cross-screen" => {
                 let s = self.snapshot().await;
-                ensure!(s.config.role == "host" && keep_mode(&s), "当前不能跨屏");
+                ensure!(
+                    s.config.role == "host" && input_only_edges(&s),
+                    "当前不能跨屏"
+                );
                 // Not an error: the receiver would report every locked push.
                 if s.edges_locked() {
                     return Ok(json!(true));
@@ -1516,23 +1514,52 @@ mod peer_request_tests {
     use super::*;
 
     #[tokio::test]
+    async fn the_switch_hotkey_of_a_v050_peer_does_nothing() {
+        let f = Fixture::new(PeerDdc::Fails).await;
+        let link = f.link().await;
+        link.peer.send_replace(Some(super::super::tests::peer()));
+        let before = f.runtime.snapshot().await;
+        for busy in [false, true] {
+            let _switch = busy.then(|| f.runtime.switch_protection.enter(Some(PEER)).unwrap());
+            // An error would show up as a failed switch on the peer.
+            let reply = f
+                .runtime
+                .serve_request(&link, "toggle", Value::Null, std::time::Instant::now())
+                .await;
+            assert_eq!(reply.unwrap(), json!(true), "{busy}");
+        }
+        let after = f.runtime.snapshot().await;
+        assert_eq!(after.active_device_id, before.active_device_id);
+        assert_eq!(after.display_device_id, before.display_device_id);
+        assert!(after.last_error.is_none() && f.writes().is_empty());
+        assert_eq!(f.injected("peer") + f.injected("host"), 0);
+    }
+
+    #[tokio::test]
     async fn a_failed_switch_the_peer_asked_for_is_logged_once() {
         let f = Fixture::new(PeerDdc::Fails).await;
         let link = f.link().await;
         link.peer.send_replace(Some(super::super::tests::peer()));
+        f.runtime.command_switch(&link, PEER.into()).await.unwrap();
         let ask = || {
             f.runtime
-                .serve_request(&link, "toggle", Value::Null, std::time::Instant::now())
+                .serve_request(&link, "switch", json!(f.local), std::time::Instant::now())
         };
-        f.flag("ignore", "2");
+        f.flag("ignore", "9");
         let error = ask().await.unwrap_err();
         assert!(
-            error.to_string().contains("未能确认外接屏已切换"),
+            error
+                .to_string()
+                .contains("无法确认画面是否已回到键鼠提供端"),
             "{error:#}"
         );
-        assert_eq!(f.log_count("未能确认外接屏已切换").await, 1);
+        assert_eq!(f.log_count("无法确认画面是否已回到键鼠提供端").await, 1);
         // A failure that nothing else reported still reaches the log.
-        f.runtime.inner.lock().await.state.engine = "connecting".into();
+        {
+            let mut i = f.runtime.inner.lock().await;
+            i.state.active_device_id = Some(PEER.into());
+            i.state.engine = "connecting".into();
+        }
         assert!(ask().await.is_err());
         assert_eq!(f.log_count("键鼠尚未就绪").await, 1);
     }

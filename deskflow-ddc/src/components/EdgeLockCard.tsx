@@ -16,7 +16,7 @@ export function EdgeLockCard({ state, busy, onAction }: EdgeLockCardProps) {
         title={t('边界锁定')}
         meta={
           isHost
-            ? t('锁定后，鼠标到达屏幕边缘不会切换电脑；按钮和切换快捷键不受影响。')
+            ? t('锁定后，鼠标到达屏幕边缘不会切换电脑；按钮和托盘菜单不受影响。')
             : t('边界锁定由键鼠提供端控制。')
         }
       >

@@ -121,8 +121,8 @@ export const enMessages: Record<string, string> = {
   '正在读取连接状态…': 'Loading connection status…',
   '无法读取发送面板状态：{error}': 'Unable to read send panel status: {error}',
   '未知的项目链接': 'Unknown project link',
-  '自动选源兜底需要联网共享，画面仅由快捷键或按钮切换':
-    'Auto-source fallback requires network sharing with manual hotkey/button display switching',
+  '自动选源兜底需要联网共享，画面仅由按钮或托盘菜单切换':
+    'Auto-source fallback requires network sharing, with the display switched only by the buttons or the tray menu',
   '控制端口和键鼠端口必须不同': 'Control port and keyboard/mouse port must be different',
   '两台电脑的输入源数值必须不同': 'The two computers must use different input source values',
 
@@ -256,8 +256,6 @@ export const enMessages: Record<string, string> = {
   '尚未建立键鼠共享': 'Sharing not connected',
   '配置显示器': 'Configure Display',
   '保存两个输入源，测试往返切换': 'Save both input sources and test round-trip switching',
-  '设置切换快捷键': 'Set Switch Hotkey',
-  '配置本机快捷键，无需配对': 'Configure a local hotkey — no pairing needed',
   '选择外接屏，测试两台电脑的输入源': 'Select external monitor and test both inputs',
   '配对设备': 'Pair Devices',
   '指定键鼠提供端，建立局域网连接': 'Choose the host computer and connect over LAN',
@@ -296,12 +294,8 @@ export const enMessages: Record<string, string> = {
   '画面来源状态': 'Display Source Status',
   '软件未确认物理画面，请以显示器实际显示为准。':
     'Physical screen output is not verified; go by what the monitor actually shows.',
-  '切换快捷键': 'Switch Hotkey',
-  '快捷键由键鼠提供端设置': 'Hotkey is managed by the host computer',
   '查看切换设置': 'View Switch Settings',
   '查看共享设置': 'View Sharing Settings',
-  'Mac 上 Alt 对应 Option；F 功能键可能需要同时按 Fn。异常时可尝试 Ctrl + Alt + Esc 恢复键鼠。':
-    'On Mac, Alt is Option; F-keys may require Fn. Press Ctrl + Alt + Esc to recover input if needed.',
 
   // Device discovery & display method
   '附近的键鼠提供端': 'Nearby Host Computers',
@@ -329,23 +323,12 @@ export const enMessages: Record<string, string> = {
     'macOS uses built-in native output control with no extra software. Keep the MacBook screen or another active display enabled; mirrored output is unsupported.',
   '多屏或镜像模式请使用 DDC。实体键鼠或其他软件输入可能提前唤醒输出，实际寻源与恢复速度取决于设备。':
     'Use DDC for multi-monitor or mirrored setups. Physical input may wake the output early; switch speed depends on your hardware.',
-  '画面仅由快捷键或按钮切换，鼠标边缘不会触发断开输出。停止共享、连接断开或主应用退出时会请求恢复本机输出。':
-    'Display switches only via hotkey or button — mouse edges will not disconnect outputs. Stopping sharing, disconnecting, or quitting restores local output.',
   '检测输出控制条件': 'Check Output Conditions',
   '扫描可直接使用当前选择的切屏方式，无需先保存。选好输出后保存，再检测控制条件；扫描与检测都不会断开显示输出。':
     'Scanning uses your currently selected method without saving first. Save your chosen output before checking conditions; neither action disconnects displays.',
   '显示器切换设置': 'Display Switch Settings',
   '仅控制本机连接的显示器，不连接另一台电脑，不同步键鼠。':
     'Controls only the monitor connected to this PC — no network connection or input sharing.',
-  '输入源切换快捷键': 'Input Switch Hotkey',
-  '启用显示器切换后，在本机按快捷键切换两个已配置输入。':
-    'When enabled, press this hotkey locally to toggle between the two configured inputs.',
-  '切换两个输入源': 'Toggle between two inputs',
-  '（Windows 保留键）': ' (Reserved on Windows)',
-  'Mac 上 Alt 对应 Option，F 功能键可能需要 Fn。若当前输入读不到，将按最近发送的指令交替；首次默认切到另一输入。显示器实体按键改变画面后，软件记录可能与实际画面不同，可先用明确目标的按钮校正。':
-    'On Mac, Alt is Option and F-keys may require Fn. If the current input cannot be read, toggling alternates from the last sent command (starting with the other input). Use explicit target buttons to resync after using physical monitor buttons.',
-  'F12 是 Windows 保留键，请选择 F10 或 F9。':
-    'F12 is reserved by Windows. Please choose F10 or F9.',
   '有未保存的修改': 'Unsaved changes',
   '保存并启用显示器切换后生效': 'Takes effect after saving and enabling Display Switch',
   '保存切换设置': 'Save Switch Settings',
@@ -675,17 +658,16 @@ export const enMessages: Record<string, string> = {
   '连接后自动显示提供端的布局。': 'Host layout will appear once connected.',
   '本机独立屏幕可在停止共享后设置。': 'Local independent screen can be changed after stopping sharing.',
   '键鼠提供端相对接收端的位置': 'Host position relative to Client',
-  '关闭鼠标边缘跨屏，仅使用按钮和快捷键': 'Disable mouse edge crossing (hotkey & buttons only)',
+  '关闭鼠标边缘跨屏，仅使用按钮和托盘菜单':
+    'Disable mouse edge crossing (buttons & tray menu only)',
   '左侧': 'Left',
   '右侧': 'Right',
   '上方': 'Top',
   '下方': 'Bottom',
   '鼠标跨屏时，共用显示器如何切换': 'Shared display behavior on mouse edge crossing',
-  '画面仅手动切换，边缘只转移键鼠（推荐）':
-    'Manual display switch only — edge moves keyboard & mouse (Recommended)',
-  '允许边缘跟随键鼠切换画面': 'Follow mouse edge and switch display automatically',
-  '目标有独立屏幕时仅转移键鼠，否则允许边缘切换画面':
-    'Move input only if target has an independent screen; otherwise switch display',
+  '允许边缘跟随键鼠切换画面（推荐）':
+    'Follow mouse edge and switch display automatically (Recommended)',
+  '画面仅手动切换，边缘只转移键鼠': 'Manual display switch only — edge moves keyboard & mouse',
   '本机独立屏幕（共用显示器显示另一台电脑时仍可见）':
     'Local independent screen (stays visible when shared monitor shows the other PC)',
   '没有独立屏幕，仅使用共用显示器': 'No independent screen — shared monitor only',
@@ -693,12 +675,8 @@ export const enMessages: Record<string, string> = {
   '所选屏幕已断开，请重新选择': 'Selected display disconnected — choose another',
   '每台电脑分别选择自己的独立屏幕。只有共用显示器时请选择“没有独立屏幕”；请勿将共用显示器选作独立屏幕。':
     'Configure each computer’s own independent screen (e.g. laptop lid). Do not select the shared monitor here.',
-  '边缘不会切换显示器输入源。目标有独立屏幕或正在显示共用屏幕时，才允许转移键鼠；否则请使用按钮或快捷键切换画面。':
-    'Screen edges will not switch display inputs. Crossing is allowed when the target has an independent screen or owns the shared display.',
   '当前允许边缘触发画面切换，碰到指定边缘可能切换显示器输入源。':
     'Edge-triggered display switching is enabled — hitting the edge may switch monitor inputs.',
-  '保存并重新开始共享后生效。按钮和切换快捷键始终用于切换共用屏幕画面。':
-    'Takes effect after saving and restarting sharing. Hotkeys and buttons always switch the shared monitor.',
   '恢复帮助': 'Recovery Help',
   '画面切换异常？': 'Display switching stuck?',
   '键鼠或画面切换异常？': 'Input or display stuck?',
@@ -741,17 +719,12 @@ export const enMessages: Record<string, string> = {
   // Sharing settings
   '共享方式由你决定，键鼠可以连接在任意一端。':
     'Configure hotkeys, clipboard, layout, and runtime environment.',
-  '画面与键鼠一起切换，由键鼠提供端处理全局快捷键。':
-    'Switches display and input together; global hotkeys are handled by the host.',
   '本机是接收端，运行时使用提供端的快捷键和剪贴板设置。':
     'This PC is the Client and uses the host’s hotkey and clipboard settings.',
-  '在两台电脑之间切换': 'Switch between both computers',
-  '停止共享后可修改；保存并开始共享后生效。Mac 上 Alt 对应 Option，F 功能键可能需要 Fn。快捷键被系统或其他应用占用时可能无法响应。':
+  '停止共享后可修改；保存并开始共享后生效。Mac 上 Alt 对应 Option，F 功能键可能需要 Fn。':
     'Stop sharing to edit; takes effect on next start. On Mac, Alt is Option and F-keys may need Fn.',
   '恢复到键鼠提供端': 'Return to Host',
   '保留快捷键，出现异常时尝试退回提供端。': 'Reserved recovery hotkey to return input to the host.',
-  'F12 是 Windows 保留键。请选择 Ctrl + Alt + F10 或 F9，保存后重新开始共享。':
-    'F12 is reserved on Windows. Choose Ctrl + Alt + F10 or F9, save, and restart sharing.',
   '锁定 Windows 接收端': 'Lock Windows Client',
   '键鼠切到 Windows 后使用；也可从工作台或托盘菜单锁屏。Mac 上 Alt 对应 Option。':
     'Use while controlling Windows, or lock from Dashboard / tray menu. On Mac, Alt is Option.',
@@ -874,9 +847,8 @@ export const enMessages: Record<string, string> = {
     'All commands are sent locally. Use physical monitor buttons if you cannot switch back.',
   '控制连接与键鼠引擎就绪后可切换，请先完成配对并开始共享。':
     'Pair and start sharing so both control and input engines are ready.',
-  '边缘只转移键鼠，画面由快捷键或按钮切换':
-    'Edges move keyboard & mouse only; switch display via hotkey or button',
-  '按独立屏幕配置转移键鼠': 'Edges move input according to independent screen setup',
+  '边缘只转移键鼠，画面由按钮或托盘菜单切换':
+    'Edges move keyboard & mouse only; switch display via the buttons or the tray menu',
   '已启用鼠标跨屏时跟随切换画面': 'Auto-switch display on mouse edge crossing enabled',
 
   // DDC protocol settings
@@ -986,7 +958,6 @@ export const enMessages: Record<string, string> = {
   '传输记录': 'Transfer History',
   '全部清除': 'Clear All',
   '查看说明': 'Show details',
-  '快捷键说明': 'Shortcut details',
   '切屏方式说明': 'Display switching details',
   '映射规则说明': 'Modifier mapping details',
   '跨屏行为说明': 'Cross-screen behavior details',
@@ -997,8 +968,8 @@ export const enMessages: Record<string, string> = {
     'Enable Auto Input Selection in your monitor OSD first, then scan, select your external output, and save.',
   '键鼠切到 Windows 后使用；也可从工作台或托盘菜单锁屏。':
     'Use after switching input to Windows; also available on the Dashboard or tray menu.',
-  '按钮和切换快捷键始终用于切换共用屏幕画面。':
-    'Buttons and the switch shortcut always switch the shared monitor.',
+  '边缘不会切换显示器输入源时，仅转移键鼠；按钮和托盘菜单始终用于切换共用屏幕画面。':
+    'When edges do not switch the display input, they move keyboard & mouse only. The buttons and the tray menu always switch the shared monitor.',
   '控制中心': 'Control Center',
   '设备与屏幕': 'Devices & Display',
   '偏好设置': 'Preferences',
@@ -1020,7 +991,7 @@ export const enMessages: Record<string, string> = {
   '含文件复制粘贴': 'Includes file copy & paste',
   '已关闭': 'Off',
   '边缘鼠标跨屏': 'Edge Mouse Crossing',
-  '仅快捷键切换': 'Shortcut only',
+  仅按钮和托盘菜单切换: 'Buttons & tray menu only',
   '{side}边缘跨屏': 'Cross via {side} edge',
   '修饰键映射': 'Modifier Mapping',
   '保持原始按键': 'Original keys',
@@ -1048,18 +1019,16 @@ export const enMessages: Record<string, string> = {
   '{seconds} 秒': '{seconds} s',
   '使用独立屏幕且画面模式不是跟随时，停留时间不生效，到达边缘即切换。':
     'With a standalone screen and a video mode other than follow, the dwell time does not apply: reaching the edge switches immediately.',
-  '鼠标停在屏幕边缘达到此时间才切换，0 秒为立即切换。按钮和快捷键不受影响。':
-    'The pointer must stay at the screen edge this long before switching; 0 seconds switches immediately. Buttons and hotkeys are not affected.',
+  '鼠标停在屏幕边缘达到此时间才切换，0 秒为立即切换。按钮和托盘菜单不受影响。':
+    'The pointer must stay at the screen edge this long before switching; 0 seconds switches immediately. The buttons and the tray menu are not affected.',
   '边界锁定': 'Edge Lock',
   '更改边界锁定': 'Change edge lock',
-  '锁定后，鼠标到达屏幕边缘不会切换电脑；按钮和切换快捷键不受影响。':
-    'While locked, reaching a screen edge does not switch computers. Buttons and the switch hotkey still work.',
+  '锁定后，鼠标到达屏幕边缘不会切换电脑；按钮和托盘菜单不受影响。':
+    'While locked, reaching a screen edge does not switch computers. The buttons and the tray menu still work.',
   '边界锁定由键鼠提供端控制。': 'The edge lock is controlled by the host computer.',
   '边界锁定快捷键': 'Edge lock hotkey',
   '锁定或解锁屏幕边缘切换；鼠标在另一台电脑上时也有效。停止共享后可修改。':
     'Locks or unlocks switching at the screen edge, also while the pointer is on the other computer. Stop sharing to change it.',
-  '边界锁定快捷键与切换快捷键相同，请选择其他组合':
-    'The edge lock hotkey is the same as the switch hotkey. Choose another combination',
   '边界锁定快捷键与锁定 Windows 接收端的快捷键相同，请选择其他组合':
     'The edge lock hotkey is the same as the hotkey that locks the Windows receiver. Choose another combination',
 }

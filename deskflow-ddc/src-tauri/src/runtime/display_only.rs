@@ -1,53 +1,7 @@
 use super::*;
-use std::time::Instant;
-
-const READBACK_GRACE: Duration = Duration::from_secs(30);
-
-#[derive(Default)]
-pub(super) struct ToggleHistory {
-    accepted: Option<AcceptedTarget>,
-}
-#[derive(Clone, Copy)]
-struct AcceptedTarget {
-    epoch: u64,
-    local: bool,
-    at: Instant,
-    confirmed: bool,
-}
-impl ToggleHistory {
-    fn record(&mut self, epoch: u64, local: bool, confirmed: bool) {
-        self.accepted = Some(AcceptedTarget {
-            epoch,
-            local,
-            at: Instant::now(),
-            confirmed,
-        });
-    }
-    fn pending(&self, epoch: u64, last: Option<&str>, now: Instant) -> bool {
-        self.accepted.is_some_and(|accepted| {
-            accepted.epoch == epoch
-                && last == Some(if accepted.local { "local" } else { "peer" })
-                && !accepted.confirmed
-                && now.saturating_duration_since(accepted.at) < READBACK_GRACE
-        })
-    }
-}
 
 // No remote identity is available in standalone mode. Never store a made-up
 // peer ID in display_device_id; it remains the full-sharing routing authority.
-fn toggle_target(config: &Config, current: Option<u16>, last: Option<&str>, pending: bool) -> bool {
-    // A write can succeed while VCP still returns the old input. Until its
-    // readback is confirmed (or this short grace expires), reverse the accepted
-    // target. Once confirmed, a new reading can represent a physical OSD change.
-    if pending && last.is_some() {
-        return last == Some("peer");
-    }
-    match current {
-        Some(value) if Some(value) == config.local_input => false,
-        Some(value) if Some(value) == config.peer_input => true,
-        _ => last == Some("peer"),
-    }
-}
 impl Runtime {
     // Called with the lifecycle lock held, before any engine or network setup.
     pub(super) async fn start_display_only(&self) -> Result<()> {
@@ -65,7 +19,6 @@ impl Runtime {
         self.discovery.lock().await.take();
         self.transfers.suspend().await;
         self.ensure_system_awake()?;
-        *self.display_only_history.lock().await = ToggleHistory::default();
         {
             let mut i = self.inner.lock().await;
             i.state.control_disconnected();
@@ -78,9 +31,9 @@ impl Runtime {
         self.log("info", "仅切换显示器已启用：不建立局域网连接，不启动 Deskflow，不同步键鼠。输入源指令由本机发送，能否往返切换取决于显示器和连接链路。实际画面未验证。" ).await;
         Ok(())
     }
-    pub(super) async fn switch_display_only(&self, local: Option<bool>) -> Result<()> {
-        // Button, tray, shortcut and stop must share the same lifecycle guard.
-        // Repeated hotkeys while a DDC call is pending are discarded, not queued.
+    pub(super) async fn switch_display_only(&self, local: bool) -> Result<()> {
+        // Button, tray and stop must share the same lifecycle guard. Repeated
+        // requests while a DDC call is pending are discarded, not queued.
         let Ok(_lifecycle) = self.start_stop.try_lock() else {
             bail!("正在处理其他操作，请稍候再切换");
         };
@@ -93,48 +46,6 @@ impl Runtime {
             "请先启用仅切换显示器"
         );
         state.config.ready()?;
-        let local = match local {
-            Some(local) => local,
-            None => {
-                let read = self
-                    .platform
-                    .current_input_with_protocol(
-                        &state.config.display_id,
-                        state.config.input_protocol(),
-                    )
-                    .await
-                    .ok()
-                    .flatten();
-                if read.is_none() && state.display_target.is_none() {
-                    self.log(
-                        "info",
-                        "当前输入源无法读取，首次快捷键将请求切到另一输入；画面请以实际显示为准",
-                    )
-                    .await;
-                }
-                let pending = self.display_only_history.lock().await.pending(
-                    epoch,
-                    state.display_target.as_deref(),
-                    Instant::now(),
-                );
-                if pending && read.is_some() {
-                    let expected = if state.display_target.as_deref() == Some("local") {
-                        state.config.local_input
-                    } else {
-                        state.config.peer_input
-                    };
-                    if read != expected {
-                        self.log("info", "输入源读回值可能滞后，本次按最近已发送的目标反向切换；请以实际画面为准").await;
-                    }
-                }
-                toggle_target(
-                    &state.config,
-                    read,
-                    state.display_target.as_deref(),
-                    pending,
-                )
-            }
-        };
         let value = if local {
             state.config.local_input
         } else {
@@ -168,21 +79,12 @@ impl Runtime {
             )
             .await
             .context("发送输入源指令失败");
-        let confirmed = self
-            .settle_display(&protection, None, target, result.is_ok())
+        self.settle_display(&protection, None, target, result.is_ok())
             .await;
         ensure!(
             self.epoch.load(Ordering::Acquire) == epoch && self.system_events.ready(),
             "切换已取消，正在恢复输出"
         );
-        if result.is_ok() {
-            self.display_only_history
-                .lock()
-                .await
-                .record(epoch, local, confirmed);
-        } else {
-            *self.display_only_history.lock().await = ToggleHistory::default();
-        }
         {
             let mut i = self.inner.lock().await;
             i.state.switching = false;
@@ -210,57 +112,6 @@ impl Runtime {
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;
-    #[test]
-    fn toggle_prefers_read_value_then_last_command_and_handles_unknown() {
-        let config = Config {
-            local_input: Some(15),
-            peer_input: Some(17),
-            ..Config::default()
-        };
-        assert!(!toggle_target(&config, Some(15), Some("peer"), false));
-        assert!(toggle_target(&config, Some(17), Some("local"), false));
-        assert!(toggle_target(&config, None, Some("peer"), false));
-        assert!(!toggle_target(&config, None, Some("local"), false));
-        assert!(!toggle_target(&config, None, None, false));
-        assert!(!toggle_target(&config, Some(99), None, false));
-    }
-    #[test]
-    fn stale_readback_round_trips_but_confirmed_expired_or_new_session_reads_win() {
-        let config = Config {
-            local_input: Some(15),
-            peer_input: Some(17),
-            ..Config::default()
-        };
-        for stale in [15, 17] {
-            let mut history = ToggleHistory::default();
-            let mut last = None;
-            let mut targets = Vec::new();
-            for _ in 0..4 {
-                let pending = history.pending(1, last, Instant::now());
-                let local = toggle_target(&config, Some(stale), last, pending);
-                targets.push(if local { 15 } else { 17 });
-                history.record(1, local, false);
-                last = Some(if local { "local" } else { "peer" });
-            }
-            assert_eq!(
-                targets,
-                if stale == 15 {
-                    vec![17, 15, 17, 15]
-                } else {
-                    vec![15, 17, 15, 17]
-                }
-            );
-        }
-        let mut history = ToggleHistory::default();
-        history.record(1, false, false);
-        assert!(history.pending(1, Some("peer"), Instant::now()));
-        assert!(!history.pending(2, Some("peer"), Instant::now()));
-        assert!(!history.pending(1, None, Instant::now()));
-        assert!(!history.pending(1, Some("peer"), Instant::now() + READBACK_GRACE));
-        history.record(1, false, true);
-        assert!(!history.pending(1, Some("peer"), Instant::now()));
-        assert!(!toggle_target(&config, Some(15), Some("peer"), false));
-    }
     #[cfg(target_os = "macos")]
     pub(in crate::runtime) async fn standalone_fixture() -> (tempfile::TempDir, Arc<Runtime>) {
         use std::os::unix::fs::PermissionsExt;
@@ -328,41 +179,25 @@ fi
         assert!(runtime.engine.lock().await.is_none());
         assert!(runtime.link.lock().await.is_none());
         assert!(runtime.discovery.lock().await.is_none());
-        assert_eq!(runtime.shortcut().await.as_deref(), Some("control+alt+F10"));
         assert!(runtime.start(None).await.is_err());
         runtime.stop().await.unwrap();
-        assert!(runtime.shortcut().await.is_none());
         assert!(runtime.switch_to(true).await.is_err());
     }
     #[cfg(target_os = "macos")]
     #[tokio::test]
-    async fn standalone_switches_and_hotkey_toggle_only_write_ddc_and_failure_can_be_retried() {
+    async fn standalone_switches_only_write_ddc_and_failure_can_be_retried() {
         let (_directory, runtime) = standalone_fixture().await;
         runtime.start(None).await.unwrap();
         runtime.switch_to(false).await.unwrap();
         let s = runtime.snapshot().await;
         assert_eq!(s.display_target.as_deref(), Some("peer"));
         assert!(s.active_device_id.is_none() && s.display_device_id.is_none());
-        runtime.toggle().await.unwrap();
+        runtime.switch_to(true).await.unwrap();
         assert_eq!(
             runtime.snapshot().await.display_target.as_deref(),
             Some("local")
         );
         let bin = runtime.platform.resources.join("native/bin");
-        // The mock monitor has acknowledged the local write during settling.
-        // A subsequent physical OSD change must win over that confirmed history.
-        std::fs::write(bin.join("current"), "17").unwrap();
-        runtime.toggle().await.unwrap();
-        assert_eq!(
-            runtime.snapshot().await.display_target.as_deref(),
-            Some("local")
-        );
-        std::fs::remove_file(bin.join("current")).unwrap();
-        runtime.toggle().await.unwrap();
-        assert_eq!(
-            runtime.snapshot().await.display_target.as_deref(),
-            Some("peer")
-        );
         std::fs::write(bin.join("fail"), "").unwrap();
         assert!(runtime.switch_to(true).await.is_err());
         let failed = runtime.snapshot().await;
@@ -376,7 +211,7 @@ fi
         assert!(runtime.snapshot().await.last_error.is_none());
         assert!(runtime.engine.lock().await.is_none() && runtime.link.lock().await.is_none());
         let writes = std::fs::read_to_string(bin.join("writes")).unwrap();
-        assert_eq!(writes.lines().count(), 6);
+        assert_eq!(writes.lines().count(), 4);
         assert!(writes
             .lines()
             .all(|line| line.starts_with("display fake-monitor set input ")));
@@ -384,7 +219,7 @@ fi
     }
     #[cfg(target_os = "macos")]
     #[tokio::test]
-    async fn standalone_hotkey_reverses_unconfirmed_commands_despite_repeated_old_vcp() {
+    async fn standalone_switches_are_sent_even_while_the_monitor_reports_the_old_input() {
         let (_directory, runtime) = standalone_fixture().await;
         let helper = runtime.platform.mac_ddc_helper();
         // Writes are accepted but every get keeps returning the old local input.
@@ -394,8 +229,8 @@ fi
         )
         .unwrap();
         runtime.start(None).await.unwrap();
-        for _ in 0..4 {
-            runtime.toggle().await.unwrap();
+        for local in [false, true, false, true] {
+            runtime.switch_to(local).await.unwrap();
         }
         let writes = std::fs::read_to_string(helper.with_extension("writes")).unwrap();
         assert_eq!(

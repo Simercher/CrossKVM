@@ -105,13 +105,7 @@ impl Runtime {
         agree_source(local.ok().flatten(), remote.ok().flatten())
     }
 
-    /// `own_transaction`: the switch that asks has not commanded anything yet.
-    async fn detect_resumed_source(
-        &self,
-        link: &Link,
-        token: Instant,
-        own_transaction: bool,
-    ) -> Result<String> {
+    async fn detect_resumed_source(&self, link: &Link, token: Instant) -> Result<String> {
         let power = self.system_events.state().power;
         let decision = self.switch_protection.picture_decision();
         let source = self.query_display_source(link).await?;
@@ -124,8 +118,7 @@ impl Runtime {
         ensure!(self.current(link), "共享会话已结束");
         // A reading taken during a switch says nothing about its outcome.
         ensure!(
-            self.switch_protection
-                .settle_reading(decision, own_transaction),
+            self.switch_protection.settle_reading(decision),
             "正在切换或等待显示器稳定，请稍后重试"
         );
         i.state.display_device_id = Some(source.clone());
@@ -192,7 +185,7 @@ impl Runtime {
         else {
             return;
         };
-        match self.detect_resumed_source(&link, token, false).await {
+        match self.detect_resumed_source(&link, token).await {
             Ok(_) => {
                 self.publish_control(&link, None).await;
                 self.sync_windows_provider_edge(&link, None).await;
@@ -205,13 +198,6 @@ impl Runtime {
                 }
             }
         }
-    }
-
-    pub(super) async fn prepare_resumed_switch(&self, link: &Link, token: Instant) -> Result<()> {
-        // Re-read at command time; the monitor could have auto-selected another
-        // input since the background wake scan. No keyboard or DDC writes yet.
-        self.detect_resumed_source(link, token, true).await?;
-        Ok(())
     }
 }
 
@@ -369,7 +355,7 @@ mod tests {
                 )
                 .await;
             });
-            let result = runtime.command_switch_target(&link, None).await;
+            let result = runtime.command_switch(&link, "receiver".into()).await;
             observation.await.unwrap();
             result.unwrap();
             assert!(runtime.display_recovery.lock().await.pending().is_none());
@@ -400,8 +386,8 @@ mod tests {
             );
             assert_eq!(
                 reads.load(Ordering::Acquire),
-                1,
-                "The peer is asked before the toggle, never to confirm the switch"
+                0,
+                "The peer is never asked to confirm the switch"
             );
             assert_eq!(
                 std::fs::read_to_string(ddc.with_extension("reads"))
@@ -419,19 +405,17 @@ mod tests {
 
     #[cfg(target_os = "macos")]
     #[tokio::test]
-    async fn resumed_toggle_uses_live_source_even_when_target_is_not_enumerated() {
+    async fn a_switch_after_a_resume_works_even_when_target_is_not_enumerated() {
         use std::os::unix::fs::PermissionsExt;
-        // Actual picture, whether writes take effect, target enumerated, readable.
-        for (actual_local, apply, present, readable) in [
-            (true, true, true, true),
-            (false, true, true, true),
-            (false, false, true, true),
-            (false, true, false, true),
-            (true, true, false, true),
-            (false, false, false, true),
-            (true, false, false, true),
-            (false, true, true, false),
-            (false, true, false, false),
+        // Actual picture, whether writes take effect, target enumerated.
+        for (actual_local, apply, present) in [
+            (true, true, true),
+            (false, true, true),
+            (false, false, true),
+            (false, true, false),
+            (true, true, false),
+            (false, false, false),
+            (true, false, false),
         ] {
             let directory = tempfile::tempdir().unwrap();
             let mut runtime =
@@ -449,7 +433,7 @@ mod tests {
                 let mut i = runtime.inner.lock().await;
                 i.state.engine = "ready".into();
                 // Avoid real key injection, and deliberately seed the WRONG
-                // video history so a cached toggle chooses the wrong direction.
+                // video history: it already claims the target.
                 i.state.active_device_id = Some(target.clone());
                 i.state.display_device_id = Some(target.clone());
                 i.state.config.display_id = display_id.into();
@@ -477,8 +461,7 @@ mod tests {
                 String::new()
             };
             std::fs::write(&helper, format!(
-                "#!/bin/sh\nif test \"$2\" = list; then touch \"$0.listed\"; echo '{list}'; exit 0; fi\nif test \"$3\" = get; then {} cat \"$0.source\"; exit 0; fi\nif test \"$3\" = set; then echo \"$5\" >> \"$0.called\"; {} exit 0; fi\nexit 9\n",
-                if readable { "" } else { "exit 1;" },
+                "#!/bin/sh\nif test \"$2\" = list; then touch \"$0.listed\"; echo '{list}'; exit 0; fi\nif test \"$3\" = get; then cat \"$0.source\"; exit 0; fi\nif test \"$3\" = set; then echo \"$5\" >> \"$0.called\"; {} exit 0; fi\nexit 9\n",
                 if apply { "echo \"$5\" > \"$0.source\";" } else { "" }
             )).unwrap();
             std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o700)).unwrap();
@@ -507,9 +490,7 @@ mod tests {
                     };
                     let reply = match method.as_str() {
                         "get-input-source" => {
-                            if !readable {
-                                Value::Null
-                            } else if std::fs::read_to_string(&source_file).unwrap().trim() == "3" {
+                            if std::fs::read_to_string(&source_file).unwrap().trim() == "3" {
                                 json!(local_id)
                             } else {
                                 json!("receiver")
@@ -534,10 +515,10 @@ mod tests {
                 remote
             });
             let link = runtime.link.lock().await.clone().unwrap();
-            let result = runtime.command_switch_target(&link, None).await;
+            let result = runtime.command_switch(&link, target.clone()).await;
             // The peer's command runs beside the confirmation.
             let _ = tokio::time::timeout(Duration::from_secs(1), async {
-                while readable && writes.load(Ordering::Acquire) == 0 {
+                while writes.load(Ordering::Acquire) == 0 {
                     tokio::time::sleep(Duration::from_millis(2)).await;
                 }
             })
@@ -548,41 +529,28 @@ mod tests {
             // Inactive inputs may disappear from enumeration. A fresh source
             // read, actual writes and readback decide the result in both directions.
             assert!(!helper.with_extension("listed").exists());
-            if readable {
-                let called = std::fs::read_to_string(helper.with_extension("called")).unwrap();
-                let called: Vec<_> = called.lines().collect();
-                match (actual_local, apply) {
-                    (true, true) => assert_eq!(called, ["1"]),
-                    (false, true) => assert_eq!(called, ["3"]),
-                    // Retried once; only a switch to the peer needs a return.
-                    (true, false) => assert_eq!(called, ["1", "1", "3"]),
-                    (false, false) => assert_eq!(called, ["3", "3"]),
-                }
+            let called = std::fs::read_to_string(helper.with_extension("called")).unwrap();
+            let called: Vec<_> = called.lines().collect();
+            match (actual_local, apply) {
+                (true, true) => assert_eq!(called, ["1"]),
+                (false, true) => assert_eq!(called, ["3"]),
+                // Retried once; only a switch to the peer needs a return.
+                (true, false) => assert_eq!(called, ["1", "1", "3"]),
+                (false, false) => assert_eq!(called, ["3", "3"]),
             }
-            if apply && readable {
+            if apply {
                 assert_eq!(writes.load(Ordering::Acquire), 1);
-            }
-            if apply && readable {
                 result.unwrap();
                 assert_eq!(state.display_device_id, Some(target));
                 assert!(runtime.display_recovery.lock().await.pending().is_none());
             } else {
                 let error = result.unwrap_err().to_string();
-                let returned = readable && actual_local;
                 assert_eq!(
                     runtime.display_recovery.lock().await.pending().is_some(),
-                    !returned
+                    !actual_local
                 );
-                if !readable {
-                    assert!(error.contains("无法读取当前输入源"), "{error}");
-                } else {
-                    assert!(error.contains("键鼠提供端"), "{error}");
-                    assert_eq!(state.display_device_id, returned.then_some(local));
-                }
-                if !readable {
-                    assert_eq!(writes.load(Ordering::Acquire), 0);
-                    assert!(!helper.with_extension("called").exists());
-                }
+                assert!(error.contains("键鼠提供端"), "{error}");
+                assert_eq!(state.display_device_id, actual_local.then_some(local));
             }
         }
     }

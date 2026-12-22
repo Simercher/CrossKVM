@@ -630,7 +630,7 @@ mod tests {
             i.state.engine = "ready".into();
             i.state.session_layout = Some(Layout {
                 host_side: "left".into(),
-                video: "keep".into(),
+                video: "manual".into(),
             });
             i.state.active_device_id = Some(i.state.device_id.clone());
             i.state.peer = Some(Peer {
@@ -842,7 +842,7 @@ mod tests {
             i.state.engine = "ready".into();
             i.state.session_layout = Some(Layout {
                 host_side: "left".into(),
-                video: "keep".into(),
+                video: "manual".into(),
             });
             i.state.active_device_id = Some(peer.clone());
             i.state.peer = Some(Peer {
@@ -895,7 +895,7 @@ mod tests {
             i.state.engine = "ready".into();
             i.state.session_layout = Some(Layout {
                 host_side: "left".into(),
-                video: "keep".into(),
+                video: "manual".into(),
             });
             i.state.active_device_id = Some(i.state.device_id.clone());
             i.state.peer = Some(Peer {
@@ -906,7 +906,7 @@ mod tests {
                 file_transfer: false,
                 lock_control: false,
                 input_configured: true,
-                retained_display: false,
+                retained_display: true,
                 modifier_mapping: ModifierMapping::Original,
             });
         }
@@ -946,7 +946,7 @@ mod tests {
                 "localInput": 1, "peerInput": 17,
                 "shortcut": "control+alt+F10", "clipboard": true,
                 "clipboardMegabytes": 4, "deskflowPort": 24801, "layoutVersion": 1,
-                "layoutSide": "left", "crossScreenVideo": "keep", "retainedDisplay": true,
+                "layoutSide": "left", "crossScreenVideo": "manual", "retainedDisplay": true,
             }))
             .unwrap(),
         ));
@@ -955,7 +955,7 @@ mod tests {
             i.state.engine = "ready".into();
             i.state.session_layout = Some(Layout {
                 host_side: "left".into(),
-                video: "keep".into(),
+                video: "manual".into(),
             });
             i.state.active_device_id = Some(peer.to_string());
             i.state.edge_locked = true;

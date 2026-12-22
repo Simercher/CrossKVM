@@ -70,21 +70,21 @@ describe('edge lock', () => {
   })
 
   it('rejects a hotkey that is already used on the provider, in both languages', () => {
-    const conflict = { ...defaultConfig('desktop'), lockShortcut: 'control+alt+F10' }
+    const conflict = { ...defaultConfig('desktop'), lockShortcut: 'control+alt+shift+L' }
     const messages = (config: Config) =>
       configSchema.safeParse(config).error?.issues.map((issue) => issue.message)
-    expect(messages(conflict)).toContain('边界锁定快捷键与切换快捷键相同，请选择其他组合')
-    expect(
-      configSchema.safeParse({ ...conflict, lockShortcut: 'control+alt+shift+L' }).success,
-    ).toBe(false)
+    expect(messages(conflict)).toContain(
+      '边界锁定快捷键与锁定 Windows 接收端的快捷键相同，请选择其他组合',
+    )
+    // The old switch hotkey is free now.
+    expect(configSchema.safeParse({ ...conflict, lockShortcut: 'control+alt+F10' }).success).toBe(
+      true,
+    )
     expect(configSchema.safeParse({ ...conflict, role: 'client' }).success).toBe(true)
-    for (const lockShortcut of [conflict.shortcut, 'control+alt+shift+L'])
-      expect(
-        configSchema.safeParse({ ...conflict, mode: 'display-only', lockShortcut }).success,
-      ).toBe(true)
+    expect(configSchema.safeParse({ ...conflict, mode: 'display-only' }).success).toBe(true)
     setLocale('en')
     expect(messages(conflict)).toContain(
-      'The edge lock hotkey is the same as the switch hotkey. Choose another combination',
+      'The edge lock hotkey is the same as the hotkey that locks the Windows receiver. Choose another combination',
     )
   })
 
@@ -134,9 +134,9 @@ describe('edge lock', () => {
   })
 
   it('explains a conflicting hotkey in the settings', () => {
-    const conflict = '边界锁定快捷键与切换快捷键相同'
+    const conflict = '边界锁定快捷键与锁定 Windows 接收端的快捷键相同'
     expect(renderSettings(snapshot())).not.toContain(conflict)
-    expect(renderSettings(snapshot({ lockShortcut: 'control+alt+F10' }))).toContain(conflict)
+    expect(renderSettings(snapshot({ lockShortcut: 'control+alt+shift+L' }))).toContain(conflict)
   })
 
   it('translates every string of the new card and the backend messages', () => {
@@ -147,7 +147,6 @@ describe('edge lock', () => {
     setLocale('en')
     for (const message of [
       '边界锁定快捷键格式无效',
-      '边界锁定快捷键与切换快捷键相同，请选择其他组合',
       '边界锁定快捷键与锁定 Windows 接收端的快捷键相同，请选择其他组合',
       '键鼠引擎没有确认边界锁定的更改，边界可能仍被锁定；请重试，若仍失败请重新开始共享',
       '共享运行时，当前系统只能用快捷键更改边界锁定',
