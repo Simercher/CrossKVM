@@ -200,7 +200,7 @@ impl Runtime {
             edge_locked,
         )?;
         let binary = self.binary(&c)?;
-        let (tx, mut rx) = mpsc::channel(64);
+        let (tx, rx) = mpsc::channel(64);
         let (transitions, mut changes) = mpsc::channel(32);
         let starting_at = std::time::Instant::now();
         let launch_mode = if cfg!(windows) && c.windows_secure_input && c.role == "client" {
@@ -278,12 +278,45 @@ impl Runtime {
                     .await;
             }
         });
+        self.spawn_engine_events(
+            link,
+            rx,
+            transitions,
+            peer.fingerprint.clone(),
+            (c.role == "host", id.clone()),
+            observers.clone(),
+        );
         let this = self.clone();
         let context = link.clone();
-        let expected = peer.fingerprint.clone();
-        let host = c.role == "host";
-        let local_device_id = id.clone();
-        let event_cancel = observers.clone();
+        tokio::spawn(async move {
+            tokio::select! {
+                biased;
+                _ = observers.cancelled() => return,
+                _ = tokio::time::sleep(Duration::from_secs(25)) => {}
+            }
+            if this.current(&context)
+                && !observers.is_cancelled()
+                && this.snapshot().await.engine != "ready"
+            {
+                this.log("error", "引擎连接超时，请检查两端权限、端口和诊断日志")
+                    .await;
+                context.session.close();
+            }
+        });
+        Ok(())
+    }
+
+    pub(super) fn spawn_engine_events(
+        self: &Arc<Self>,
+        link: &Arc<Link>,
+        mut rx: mpsc::Receiver<engine::Event>,
+        transitions: mpsc::Sender<(u64, std::time::Instant, Transition)>,
+        expected: String,
+        (host, local_device_id): (bool, String),
+        event_cancel: CancellationToken,
+    ) {
+        let this = self.clone();
+        let context = link.clone();
         tokio::spawn(async move {
             loop {
                 let next = tokio::select! {
@@ -315,6 +348,17 @@ impl Runtime {
                                 runtime.log("error", &format!("{error:#}")).await;
                             }
                         });
+                    }
+                    engine::Event::EdgeLockPressed(id) => {
+                        // The peer's ID is the release; it only re-arms the engine.
+                        if host && id == local_device_id {
+                            let runtime = this.clone();
+                            tokio::spawn(async move {
+                                if let Err(error) = runtime.toggle_edge_lock().await {
+                                    runtime.log("error", &format!("{error:#}")).await;
+                                }
+                            });
+                        }
                     }
                     engine::Event::Ipc(line) => {
                         if line == "observerDisconnected" {
@@ -460,24 +504,6 @@ impl Runtime {
                 }
             }
         });
-        let this = self.clone();
-        let context = link.clone();
-        tokio::spawn(async move {
-            tokio::select! {
-                biased;
-                _ = observers.cancelled() => return,
-                _ = tokio::time::sleep(Duration::from_secs(25)) => {}
-            }
-            if this.current(&context)
-                && !observers.is_cancelled()
-                && this.snapshot().await.engine != "ready"
-            {
-                this.log("error", "引擎连接超时，请检查两端权限、端口和诊断日志")
-                    .await;
-                context.session.close();
-            }
-        });
-        Ok(())
     }
     #[cfg(test)]
     pub(super) async fn native_switch_shortcut(

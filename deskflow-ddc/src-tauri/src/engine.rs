@@ -21,6 +21,8 @@ pub enum Event {
     Ipc(String),
     Exited(String),
     ShortcutPressed(String),
+    /// The edge lock hotkey was pressed (this provider's ID) or released (the peer's).
+    EdgeLockPressed(String),
 }
 pub fn bundled_binary(resources: &Path, directory: &Path) -> Result<PathBuf> {
     crate::bundle::install(resources, directory)
@@ -186,11 +188,19 @@ fn server_config_for_platform(
             }
             _ => c.lock_shortcut.clone(),
         };
-        text += &format!(
-            "\tkeystroke({}) = lockCursorToScreen(toggle)\n",
-            chord(&lock)
-        );
         if platform == "darwin" {
+            // The engine repeats a held hotkey, so toggling here would end in a
+            // random state. Broadcasting stays off; only its unused target list
+            // changes, and the engine logs that once per change: the first
+            // key-down is the press, and either release re-arms it. The
+            // application then sets an explicit state.
+            let marker = |id: &str| format!("keyboardBroadcast(off,sb-{id})");
+            let (pressed, released) = (marker(host), marker(client));
+            text += &format!("\tkeystroke({}) = {pressed};{released}\n", chord(&lock));
+            // The modifiers may be released before the key. The engine matches a
+            // modifiers-only hotkey with Option as alt, hence no chord() here.
+            let modifiers = lock.rsplit_once('+').map_or("", |(modifiers, _)| modifiers);
+            text += &format!("\tkeystroke({modifiers}) = ;{released}\n");
             // Internal chords injected by Platform::inject_edge_lock. Setting an
             // explicit state is safe to repeat, unlike the user's toggle.
             for (key, state) in [(EDGE_LOCK_ON, "on"), (EDGE_LOCK_OFF, "off")] {
@@ -199,6 +209,11 @@ fn server_config_for_platform(
                     chord(key)
                 );
             }
+        } else {
+            text += &format!(
+                "\tkeystroke({}) = lockCursorToScreen(toggle)\n",
+                chord(&lock)
+            );
         }
     }
     text += "end\n";
@@ -215,6 +230,15 @@ fn shortcut_marker(line: &str) -> Option<&str> {
         .strip_suffix(":)")?;
     uuid::Uuid::parse_str(host).ok()?;
     Some(host)
+}
+fn edge_lock_marker(line: &str) -> Option<&str> {
+    let (_, message) = line.split_once("DEBUG: ")?;
+    let id = message
+        .trim_end()
+        .strip_prefix("keyboard broadcasting off: :sb-")?
+        .strip_suffix(':')?;
+    uuid::Uuid::parse_str(id).ok()?;
+    Some(id)
 }
 pub(crate) fn is_input_entry(line: &str) -> bool {
     line.split_once("INFO: ")
@@ -249,6 +273,9 @@ fn output_event(line: String, native_shortcut: bool) -> Option<Event> {
         if let Some(host) = shortcut_marker(&line) {
             return Some(Event::ShortcutPressed(host.into()));
         }
+    }
+    if let Some(id) = edge_lock_marker(&line) {
+        return Some(Event::EdgeLockPressed(id.into()));
     }
     // Logged on every push against a locked edge; it carries no new state.
     if line.contains("INFO: cursor is locked to computer") {
@@ -396,6 +423,9 @@ pub fn prepare_with_edges(
     )?;
     let log_level = if provider_shortcut(c, crate::model::platform()) {
         "VERBOSE"
+    } else if c.role == "host" && crate::model::platform() == "darwin" {
+        // For the edge lock marker. Unlike VERBOSE it has no line per input event.
+        "DEBUG"
     } else {
         "INFO"
     };
@@ -1418,6 +1448,90 @@ mod tests {
         }
     }
     #[test]
+    fn a_held_edge_lock_hotkey_is_one_press_and_both_ways_to_release_it_rearm_it() {
+        let (local, remote) = (
+            uuid::Uuid::new_v4().to_string(),
+            uuid::Uuid::new_v4().to_string(),
+        );
+        for (shortcut, hotkey, modifiers) in [
+            ("control+alt+L", "control+super+l", "control+alt"),
+            (
+                "control+alt+shift+F8",
+                "control+super+shift+F8",
+                "control+alt+shift",
+            ),
+        ] {
+            let c = Config {
+                role: "host".into(),
+                lock_shortcut: shortcut.into(),
+                ..Config::default()
+            };
+            let edges = ProviderEdges::default();
+            let config =
+                server_config_for_platform(&c, &local, &remote, false, edges, "darwin").unwrap();
+            let markers: Vec<_> = config
+                .lines()
+                .map(str::trim)
+                .filter(|line| line.contains("keyboardBroadcast"))
+                .collect();
+            let released = format!("keyboardBroadcast(off,sb-{remote})");
+            assert_eq!(
+                markers,
+                [
+                    format!("keystroke({hotkey}) = keyboardBroadcast(off,sb-{local});{released}"),
+                    format!("keystroke({modifiers}) = ;{released}"),
+                ]
+            );
+            // Replay key events the way the engine applies these rules: actions
+            // before `;` on key-down, after it on key-up, logged only on change.
+            let presses = |events: &[(&str, bool)]| {
+                let mut target = "";
+                let mut presses = 0;
+                for (keys, down) in events {
+                    let actions = markers
+                        .iter()
+                        .find_map(|rule| rule.strip_prefix(&format!("keystroke({keys}) = ")))
+                        .unwrap();
+                    let (on_down, on_up) = actions.split_once(';').unwrap();
+                    let next = if *down { on_down } else { on_up };
+                    if !next.is_empty() && next != target {
+                        target = next;
+                        presses += usize::from(next.contains(&local));
+                    }
+                }
+                presses
+            };
+            let (held, key_up) = ((hotkey, true), (hotkey, false));
+            let (modifiers_down, modifiers_up) = ((modifiers, true), (modifiers, false));
+            for release in [key_up, modifiers_up] {
+                let once = [modifiers_down, held, held, held, held, release];
+                assert_eq!(presses(&once), 1);
+                assert_eq!(presses(&[once, once].concat()), 2);
+            }
+            // The key alone pressed again while the modifiers stay down.
+            assert_eq!(
+                presses(&[modifiers_down, held, key_up, held, held, key_up]),
+                2
+            );
+        }
+    }
+    #[test]
+    fn only_the_edge_lock_marker_leaves_the_debug_output() {
+        let id = uuid::Uuid::new_v4().to_string();
+        let marker = format!("[2026-12-23T00:00:00] DEBUG: keyboard broadcasting off: :sb-{id}:");
+        assert!(
+            matches!(output_event(marker, false), Some(Event::EdgeLockPressed(found)) if found == id)
+        );
+        for message in [
+            format!("DEBUG: keyboard broadcasting on: :sb-{id}:"),
+            "DEBUG: keyboard broadcasting off: :sb-invalid:".into(),
+            "DEBUG: keyboard broadcasting off: ".into(),
+            "DEBUG: active sides: left (0x01)".into(),
+        ] {
+            assert!(output_event(message, false).is_none());
+        }
+    }
+    #[test]
     fn edge_lock_rules_toggle_by_hotkey_and_set_an_explicit_state_only_on_a_mac_provider() {
         let (local, remote) = (
             uuid::Uuid::new_v4().to_string(),
@@ -1440,7 +1554,6 @@ mod tests {
         assert_eq!(
             rules("host", "control+alt+L", "darwin"),
             [
-                "keystroke(control+super+l) = lockCursorToScreen(toggle)",
                 "keystroke(control+super+shift+F20) = lockCursorToScreen(on)",
                 "keystroke(control+super+F20) = lockCursorToScreen(off)",
             ]

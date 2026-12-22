@@ -492,11 +492,14 @@ impl Runtime {
         });
         // Clipboard cache holds only ephemeral peer copies; never reuse across runs.
         runtime.clipboard.cleanup_cache();
-        runtime.start_pointer_poll();
-        runtime.start_edge_lock();
-        runtime.start_system_events();
-        runtime.start_clipboard_watch();
+        runtime.start_background();
         Ok(runtime)
+    }
+    fn start_background(self: &Arc<Self>) {
+        self.start_pointer_poll();
+        self.start_edge_lock();
+        self.start_system_events();
+        self.start_clipboard_watch();
     }
     pub async fn snapshot(&self) -> Snapshot {
         self.inner.lock().await.state.clone()
