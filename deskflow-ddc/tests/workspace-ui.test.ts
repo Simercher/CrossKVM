@@ -42,6 +42,7 @@ function snapshot(): Snapshot {
     displayStatus: 'commanded',
     switching: false,
     edgeLocked: false,
+    gameMode: false,
     pairingCode: '',
     hasSavedPairing: false,
     dependencies: { deskflow: true, displayControl: true, accessibility: true },

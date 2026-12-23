@@ -1032,4 +1032,18 @@ export const enMessages: Record<string, string> = {
     'Locks or unlocks switching at the screen edge, also while the pointer is on the other computer. Stop sharing to change it.',
   '边界锁定快捷键与锁定 Windows 接收端的快捷键相同，请选择其他组合':
     'The edge lock hotkey is the same as the hotkey that locks the Windows receiver. Choose another combination',
+  '游戏模式': 'Game Mode',
+  '更改游戏模式': 'Change Game Mode',
+  '用于会锁定鼠标的游戏。开启时边界也会锁定；鼠标回到这台 Mac 时自动关闭。':
+    'For games that capture the mouse. It also locks the edges, and turns off when the pointer returns to this Mac.',
+  '开始共享并连接后才能开启游戏模式。': 'Start sharing and connect to turn on Game Mode.',
+  '外部引擎不支持游戏模式，请改用内置引擎':
+    'An external engine does not support Game Mode. Use the bundled engine',
+  '游戏模式快捷键': 'Game Mode hotkey',
+  '开启或关闭游戏模式；鼠标在另一台电脑上时也有效。停止共享后可修改。':
+    'Turns Game Mode on or off, also while the pointer is on the other computer. Stop sharing to change it.',
+  '已用于边界锁定': 'Used by Edge Lock',
+  '已用于游戏模式': 'Used by Game Mode',
+  '游戏模式和边界锁定的快捷键不能相同':
+    'Game Mode and Edge Lock cannot use the same hotkey',
 }

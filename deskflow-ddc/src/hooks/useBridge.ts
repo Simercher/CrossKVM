@@ -24,6 +24,7 @@ export function previewSnapshot(): Snapshot {
     connected: false,
     engine: 'stopped',
     edgeLocked: false,
+    gameMode: false,
     peer: null,
     activeDeviceId: null,
     displayDeviceId: null,

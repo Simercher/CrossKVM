@@ -99,6 +99,16 @@ const exactRuntimeMessages: Record<string, string> = {
     'The engine did not confirm the edge lock change, so the edges may still be locked. Try again, or restart sharing if it keeps failing',
   '共享运行时，当前系统只能用快捷键更改边界锁定':
     'While sharing, this system can only change the edge lock with the hotkey',
+  '键鼠引擎没有确认游戏模式的更改，边界可能仍被锁定；请重试，若仍失败请重新开始共享':
+    'The engine did not confirm the Game Mode change, so the edges may still be locked. Try again, or restart sharing if it keeps failing',
+  '只有作为键鼠提供端的 Mac 支持游戏模式':
+    'Game Mode is available only on a Mac that is the host computer',
+  '只有 Mac 支持游戏模式': 'Game Mode is available only on a Mac',
+  '外部引擎不支持游戏模式，请改用内置引擎':
+    'An external engine does not support Game Mode. Use the bundled engine',
+  '请先开始共享，连接后再开启游戏模式': 'Start sharing and connect before turning on Game Mode',
+  游戏模式快捷键无效: 'The Game Mode hotkey is not valid',
+  '游戏模式和边界锁定的快捷键不能相同': 'Game Mode and Edge Lock cannot use the same hotkey',
   控制台会话切换后无法重启服务引擎:
     'Failed to restart service engine after Windows console session switch',
   后台服务只接受用户会话: 'Background service only accepts interactive user sessions',

@@ -4,6 +4,7 @@ import { Button, Card } from './ui/primitives'
 import { MonitorTopology } from './MonitorTopology'
 import { DisplaySourcePicker } from './DisplaySourcePicker'
 import { EdgeLockCard } from './EdgeLockCard'
+import { GameModeCard } from './GameModeCard'
 import type { Action, Snapshot } from '../shared/types'
 import { shortDeviceName } from '../shared/workspace'
 import { translateRuntimeMessage } from '../i18n/runtime-messages'
@@ -483,6 +484,7 @@ export function DashboardPage({
       )}
 
       {!displayOnly && <EdgeLockCard state={state} busy={busy} onAction={onAction} />}
+      {!displayOnly && <GameModeCard state={state} busy={busy} onAction={onAction} />}
     </div>
   )
 }

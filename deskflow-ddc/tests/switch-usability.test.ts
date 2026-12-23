@@ -35,6 +35,7 @@ function makeState(): Snapshot {
     listening: true,
     switching: false,
     edgeLocked: false,
+    gameMode: false,
     engine: 'ready',
     displayStatus: 'commanded',
     displayDeviceId: 'peer',

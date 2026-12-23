@@ -3,6 +3,15 @@ import type { Config } from './types.js'
 import { t } from '../i18n/index.js'
 
 export const DEFAULT_LOCK_SHORTCUT = 'control+alt+L'
+export const DEFAULT_GAME_SHORTCUT = 'control+alt+G'
+export const GAME_SHORTCUTS: readonly string[] = [
+  DEFAULT_GAME_SHORTCUT,
+  'control+alt+shift+G',
+  'control+alt+F8',
+  'control+alt+F9',
+  'control+alt+F10',
+  'control+alt+F11',
+]
 /** Fixed hotkey that locks the Windows receiver's session. */
 const LOCK_PEER_SHORTCUT = 'control+alt+shift+L'
 
@@ -14,6 +23,11 @@ export function lockShortcutConflict(
   if (c.lockShortcut === LOCK_PEER_SHORTCUT)
     return t('边界锁定快捷键与锁定 Windows 接收端的快捷键相同，请选择其他组合')
   return null
+}
+
+/** Whether this computer offers Game Mode, and with it the second hotkey. */
+export function offersGameMode(c: Pick<Config, 'mode' | 'role'>, platform: string): boolean {
+  return platform === 'darwin' && c.mode !== 'display-only' && c.role === 'host'
 }
 
 // Migrate the earlier Mac-only setting without changing its direction, and drop
@@ -71,6 +85,10 @@ export const configSchema = z.preprocess(
         .string()
         .regex(/^control\+alt\+(shift\+)?([A-Z]|F([1-9]|1[0-7]))$/)
         .default(DEFAULT_LOCK_SHORTCUT),
+      gameShortcut: z
+        .string()
+        .refine((v) => GAME_SHORTCUTS.includes(v))
+        .default(DEFAULT_GAME_SHORTCUT),
       modifierMapping: z.enum(['original', 'common']).default('original'),
       windowsSecureInput: z.boolean().default(false),
       clipboard: z.boolean(),
@@ -124,6 +142,7 @@ export function defaultConfig(deviceName: string): Config {
     localInput: null,
     peerInput: null,
     lockShortcut: DEFAULT_LOCK_SHORTCUT,
+    gameShortcut: DEFAULT_GAME_SHORTCUT,
     modifierMapping: 'original',
     windowsSecureInput: false,
     clipboard: true,

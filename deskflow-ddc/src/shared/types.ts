@@ -48,6 +48,7 @@ export interface Config {
   localInput: number | null
   peerInput: number | null
   lockShortcut: string
+  gameShortcut: string
   modifierMapping: ModifierMapping
   windowsSecureInput: boolean
   clipboard: boolean
@@ -144,6 +145,8 @@ export interface Snapshot {
   engine: 'stopped' | 'starting' | 'ready' | 'error'
   /** The edge lock as the engine applies it; the saved choice while no engine runs. */
   edgeLocked: boolean
+  /** Game Mode as the engine confirmed it; never remembered. */
+  gameMode: boolean
   peer: Peer | null
   peerDisplayMethod?: DisplayMethod | null
   activeDeviceId: string | null

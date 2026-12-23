@@ -63,6 +63,7 @@ function makeSnapshot(overrides: Partial<Snapshot> = {}): Snapshot {
     displayDeviceId: 'local-1',
     switching: false,
     edgeLocked: false,
+    gameMode: false,
     pairingCode: 'SB1-TEST',
     hasSavedPairing: true,
     dependencies: { deskflow: true, displayControl: true, accessibility: true },

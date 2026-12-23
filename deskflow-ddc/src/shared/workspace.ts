@@ -22,6 +22,7 @@ export const actionLabels: Partial<Record<ActionFailure['action'], string>> = {
   start: '建立共享连接',
   switch: '切换画面与键鼠',
   setEdgeLock: '更改边界锁定',
+  setGameMode: '更改游戏模式',
   confirmDisplaySource: '确认当前画面来源',
   detectDisplaySource: '检测当前输入源',
   testInput: '测试显示器输入',

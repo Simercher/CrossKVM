@@ -30,6 +30,7 @@ function makeState(): Snapshot {
     engine: 'stopped',
     switching: false,
     edgeLocked: false,
+    gameMode: false,
     pairingCode: '',
     hasSavedPairing: false,
     dependencies: { deskflow: true, displayControl: true, accessibility: true },

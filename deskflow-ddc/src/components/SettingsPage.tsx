@@ -38,7 +38,12 @@ import type {
   StartupPreferences,
 } from '../shared/types'
 import type { ActionRunner } from '../shared/workspace'
-import { DEFAULT_LOCK_SHORTCUT, lockShortcutConflict } from '../shared/config'
+import {
+  DEFAULT_LOCK_SHORTCUT,
+  GAME_SHORTCUTS,
+  lockShortcutConflict,
+  offersGameMode,
+} from '../shared/config'
 import { cn } from '../lib/utils'
 
 const LOCK_SHORTCUTS = [
@@ -47,6 +52,7 @@ const LOCK_SHORTCUTS = [
   'control+alt+shift+K',
   'control+alt+F8',
   'control+alt+F9',
+  'control+alt+F10',
   'control+alt+F11',
 ]
 
@@ -186,11 +192,30 @@ export function SettingsPage({
       .replace('shift', 'Shift')
       .replaceAll('+', ' + ')
 
-  const lockShortcutOptions = [...new Set([...LOCK_SHORTCUTS, draft.lockShortcut])].map((s) => ({
-    value: s,
-    label: formatShortcut(s),
-  }))
-  const lockShortcutIssue = displayOnly ? null : lockShortcutConflict(draft)
+  // A key that the other feature uses stays listed but cannot be selected.
+  const shortcutOptions = (shortcuts: readonly string[], used: string | null, note: string) =>
+    [...new Set(shortcuts)].map((s) => ({
+      value: s,
+      label: s === used ? `${formatShortcut(s)} (${note})` : formatShortcut(s),
+      disabled: s === used,
+    }))
+  const gameMode = offersGameMode(draft, state.platform)
+  const lockShortcutOptions = shortcutOptions(
+    [...LOCK_SHORTCUTS, draft.lockShortcut],
+    gameMode ? draft.gameShortcut : null,
+    t('已用于游戏模式'),
+  )
+  const gameShortcutOptions = shortcutOptions(
+    GAME_SHORTCUTS,
+    draft.lockShortcut,
+    t('已用于边界锁定'),
+  )
+  const lockShortcutIssue = displayOnly
+    ? null
+    : (lockShortcutConflict(draft) ??
+      (gameMode && draft.gameShortcut === draft.lockShortcut
+        ? t('游戏模式和边界锁定的快捷键不能相同')
+        : null))
 
   const clipboardSizeOptions = [
     { value: '1', label: '1 MB' },
@@ -418,6 +443,19 @@ export function SettingsPage({
                 options={lockShortcutOptions}
               />
             </SettingRow>
+            {gameMode && (
+              <SettingRow
+                title={t('游戏模式快捷键')}
+                meta={t('开启或关闭游戏模式；鼠标在另一台电脑上时也有效。停止共享后可修改。')}
+              >
+                <FlatSelect
+                  value={draft.gameShortcut}
+                  onValueChange={(v) => patch({ gameShortcut: v })}
+                  disabled={locked}
+                  options={gameShortcutOptions}
+                />
+              </SettingRow>
+            )}
             {lockShortcutIssue && (
               <div
                 className="flex items-center gap-2 border-b border-border bg-muted/40 px-5 py-2.5 text-[12px] text-foreground"
