@@ -7,6 +7,7 @@ import {
   displayMappingValid,
   pictureCommandLabel,
   shortDeviceName,
+  switchTargets,
 } from '../shared/workspace'
 import { t } from '../i18n'
 
@@ -63,7 +64,7 @@ export function MonitorTopology({
   const ready = displayOnly
     ? state.running && displayMappingValid(state.config)
     : state.connected && state.engine === 'ready'
-  const disabled = !ready || busy || state.switching || state.displaySource?.kind === 'checking'
+  const canSwitch = switchTargets(state, busy)
 
   const localDisplayName = shortDeviceName(state.config.deviceName)
   const peerDisplayName = displayOnly
@@ -184,7 +185,9 @@ export function MonitorTopology({
     hasInput: localHasInput,
     online: ready,
     isLaptop: localIsLaptop,
-    title: disabled ? state.config.deviceName : t('点击切换到 {name}', { name: localDisplayName }),
+    title: canSwitch.local
+      ? t('点击切换到 {name}', { name: localDisplayName })
+      : state.config.deviceName,
   }
 
   const peerNode = {
@@ -201,7 +204,7 @@ export function MonitorTopology({
     hasInput: peerHasInput,
     online: state.connected,
     isLaptop: peerIsLaptop,
-    title: disabled
+    title: !canSwitch.peer
       ? displayOnly
         ? t('另一输入设备')
         : state.peer?.name || t('另一台电脑')
@@ -213,6 +216,7 @@ export function MonitorTopology({
 
   const renderDeviceNode = (node: typeof localNode | typeof peerNode) => {
     const DeviceIcon = node.isLaptop ? Laptop : Monitor
+    const disabled = !canSwitch[node.key]
     return (
       <button
         key={node.key}
@@ -386,7 +390,7 @@ export function MonitorTopology({
             variant={localHasPicture ? 'soft' : 'default'}
             size="sm"
             title={t('切到 {name}', { name: localDisplayName })}
-            disabled={disabled}
+            disabled={!canSwitch.local}
             onClick={() => onSwitch('local')}
           >
             {localActionLabel}
@@ -395,7 +399,7 @@ export function MonitorTopology({
             variant={localHasPicture ? 'default' : 'soft'}
             size="sm"
             title={t('切到 {name}', { name: peerDisplayName })}
-            disabled={disabled}
+            disabled={!canSwitch.peer}
             onClick={() => onSwitch('peer')}
           >
             <ArrowLeftRight className="h-3.5 w-3.5" />

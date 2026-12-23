@@ -6,6 +6,17 @@ fn local_input_reply(s: &Snapshot, value: u16) -> Value {
         "commandAccepted":true,"pictureVerified":false})
 }
 
+/// The computer whose configured input this is.
+fn input_owner(s: &Snapshot, peer_id: &str, value: u16) -> Option<String> {
+    if Some(value) == s.config.local_input {
+        Some(s.device_id.clone())
+    } else if Some(value) == s.config.peer_input {
+        Some(peer_id.into())
+    } else {
+        None
+    }
+}
+
 impl Runtime {
     pub(super) async fn read_display_source(&self, peer_id: &str) -> Result<Option<String>> {
         let s = self.snapshot().await;
@@ -16,15 +27,18 @@ impl Runtime {
             .platform
             .current_input_with_protocol(&s.config.display_id, s.config.input_protocol())
             .await?;
-        Ok(value.and_then(|value| {
-            if Some(value) == s.config.local_input {
-                Some(s.device_id)
-            } else if Some(value) == s.config.peer_input {
-                Some(peer_id.into())
-            } else {
-                None
-            }
-        }))
+        Ok(value.and_then(|value| input_owner(&s, peer_id, value)))
+    }
+    /// The same, but says why the picture belongs to neither computer.
+    pub(super) async fn read_known_display_source(&self, peer_id: &str) -> Result<String> {
+        let s = self.snapshot().await;
+        let value = self
+            .platform
+            .current_input_with_protocol(&s.config.display_id, s.config.input_protocol())
+            .await?
+            .context("显示器没有返回有效的输入源")?;
+        input_owner(&s, peer_id, value)
+            .with_context(|| format!("读到的输入源 {value} 与两台电脑的设置都不符"))
     }
     pub(super) async fn write_local_input(&self, target: &str) -> Result<Value> {
         let (s, value) = self.local_input_command(target).await?;
@@ -783,7 +797,8 @@ impl Runtime {
                 self.display_recovery.lock().await.complete(token);
             }
         }
-        if self.current(link) {
+        // An emergency return still needs this engine. It updates the edge itself.
+        if self.current(link) && !self.switch_protection.emergency() {
             let restore_owner = Some(target.as_str())
                 .filter(|target| result.is_ok() && !superseded && *target != s.device_id.as_str());
             self.sync_windows_provider_edge(link, restore_owner).await;

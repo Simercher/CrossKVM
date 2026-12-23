@@ -19,6 +19,14 @@ pub(super) fn windows_provider_edges(s: &Snapshot) -> engine::ProviderEdges {
     }
 }
 
+/// The peer while it has the input and a screen the user can see. Restarting
+/// the engine takes the input away, so it has to go back there afterwards.
+fn visible_peer_owner(s: &Snapshot) -> Option<String> {
+    let peer = s.peer.as_ref()?;
+    let visible = peer.retained_display || s.display_device_id.as_ref() == Some(&peer.id);
+    (visible && s.active_device_id.as_ref() == Some(&peer.id)).then(|| peer.id.clone())
+}
+
 /// What the engine's reports are checked against.
 pub(super) struct EngineSide {
     pub(super) peer_fingerprint: String,
@@ -68,6 +76,41 @@ impl Runtime {
         link: &'a Arc<Link>,
         restore_owner: Option<&'a str>,
     ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>> {
+        self.reconfigure_provider_edge(link, restore_owner, "error")
+    }
+
+    /// The same for a picture that moved outside a requested switch. Waits for
+    /// a running one, which must not lose its engine. The picture is already
+    /// where it belongs, so a failure here is not reported as an error.
+    pub(super) async fn align_provider_edge(self: &Arc<Self>) {
+        let Some(link) = self.link.lock().await.clone() else {
+            return;
+        };
+        let _command = tokio::select! {
+            biased;
+            _ = link.session.closed.cancelled() => return,
+            command = self.commands.lock() => command,
+        };
+        self.align_provider_edge_locked(&link).await;
+    }
+
+    /// Called with `commands` locked.
+    pub(super) async fn align_provider_edge_locked(self: &Arc<Self>, link: &Arc<Link>) {
+        // An emergency return does this itself once it is over.
+        if self.switch_protection.emergency() {
+            return;
+        }
+        let owner = visible_peer_owner(&self.snapshot().await);
+        self.reconfigure_provider_edge(link, owner.as_deref(), "info")
+            .await;
+    }
+
+    fn reconfigure_provider_edge<'a>(
+        self: &'a Arc<Self>,
+        link: &'a Arc<Link>,
+        restore_owner: Option<&'a str>,
+        failure_level: &'static str,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>> {
         Box::pin(async move {
             if !cfg!(any(windows, target_os = "macos")) || !self.current(link) {
                 return;
@@ -102,8 +145,11 @@ impl Runtime {
                 old.cancel_observers();
                 if let Err(error) = old.stop().await {
                     *guard = Some(old);
-                    self.log("error", &format!("更新跨屏边缘时停止引擎失败：{error:#}"))
-                        .await;
+                    self.log(
+                        failure_level,
+                        &format!("更新跨屏边缘时停止引擎失败：{error:#}"),
+                    )
+                    .await;
                     link.session.close();
                     return;
                 }
@@ -121,8 +167,11 @@ impl Runtime {
                 {
                     Ok(()) => true,
                     Err(error) => {
-                        self.log("error", &format!("更新跨屏边缘时重启引擎失败：{error:#}"))
-                            .await;
+                        self.log(
+                            failure_level,
+                            &format!("更新跨屏边缘时重启引擎失败：{error:#}"),
+                        )
+                        .await;
                         link.session.close();
                         false
                     }
@@ -525,6 +574,40 @@ impl Runtime {
 #[cfg(test)]
 mod edge_policy_tests {
     use super::*;
+
+    #[tokio::test]
+    async fn input_goes_back_only_to_a_peer_the_user_can_see() {
+        let dir = tempfile::tempdir().unwrap();
+        let rt = super::super::pointer_bridge::tests::fixture(dir.path(), "host");
+        let mut s = rt.snapshot().await;
+        for (on_peer, retained, shown) in [
+            (true, true, false),
+            (true, false, true),
+            (true, false, false),
+            (false, true, true),
+        ] {
+            s.peer = Some(Peer {
+                id: "receiver".into(),
+                name: "Windows".into(),
+                platform: "win32".into(),
+                fingerprint: "a".repeat(64),
+                file_transfer: false,
+                lock_control: false,
+                input_configured: true,
+                retained_display: retained,
+                modifier_mapping: ModifierMapping::Original,
+            });
+            let place = |there: bool| if there { "receiver" } else { &*s.device_id };
+            let (active, display) = (place(on_peer).to_owned(), place(shown).to_owned());
+            s.active_device_id = Some(active);
+            s.display_device_id = Some(display);
+            assert_eq!(
+                visible_peer_owner(&s).is_some(),
+                on_peer && (retained || shown),
+                "{on_peer}/{retained}/{shown}"
+            );
+        }
+    }
 
     #[test]
     fn windows_peer_edge_policy_requires_visible_shared_peer_and_retained_host() {

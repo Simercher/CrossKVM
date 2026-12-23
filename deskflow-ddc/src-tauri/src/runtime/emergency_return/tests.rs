@@ -98,6 +98,39 @@ async fn it_brings_the_picture_home_in_input_only_mode_too() {
 }
 
 #[tokio::test]
+async fn it_closes_the_edge_to_the_peer_once_the_picture_is_home() {
+    let f = Fixture::new(PeerDdc::Fails).await;
+    f.on_peer().await;
+    f.open_peer_edge().await;
+    press(&f).await;
+    finished(&f).await;
+    f.assert_peer_edge_closed_quietly().await;
+}
+
+#[tokio::test]
+async fn a_switch_it_ends_never_opens_the_edge_to_the_peer() {
+    let f = Fixture::new(PeerDdc::Fails).await;
+    f.open_peer_edge().await;
+    *f.runtime.engine.lock().await = Some(Engine::test_with_provider_edges(Default::default()));
+    f.flag("ignore", "1");
+    let (rt, link) = (f.runtime.clone(), f.link().await);
+    let switching = tokio::spawn(async move { rt.command_switch(&link, PEER.into()).await });
+    until("command accepted", || async {
+        f.runtime.snapshot().await.display_device_id.as_deref() == Some(PEER)
+    })
+    .await;
+    press(&f).await;
+    switching.await.unwrap().unwrap();
+    until("emergency return", || async {
+        !f.runtime.switch_protection.emergency()
+    })
+    .await;
+    f.assert_on_controller().await;
+    assert!(f.traced("engine.edgeReconfigureStarted").await.is_empty());
+    assert!(!f.link().await.session.closed.is_cancelled());
+}
+
+#[tokio::test]
 async fn it_sends_nothing_when_everything_is_already_here() {
     let f = Fixture::new(PeerDdc::Fails).await;
     press(&f).await;

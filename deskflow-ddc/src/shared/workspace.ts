@@ -91,6 +91,26 @@ export function displayMappingValid(config: Config): boolean {
     [config.localInput, config.peerInput].every((n) => Number.isInteger(n) && n >= 0 && n <= 65535)
   )
 }
+/**
+ * Which switch buttons work. The same rules as the tray menu, see
+ * `TrayControls::sync` in src-tauri/src/desktop.rs. Two older rules of the main
+ * window stay: a valid display mapping, and no switch while the input is read.
+ */
+export function switchTargets(state: Snapshot, busy: boolean): { local: boolean; peer: boolean } {
+  const displayOnly = state.config.mode === 'display-only'
+  const signal = state.config.displayMethod === 'signal'
+  const switchable =
+    !busy &&
+    state.running &&
+    !state.switching &&
+    state.displaySource?.kind !== 'checking' &&
+    (displayOnly
+      ? displayMappingValid(state.config)
+      : state.connected && !(signal && state.displayStatus === 'uncertain'))
+  const peer = switchable && (displayOnly || state.engine === 'ready')
+  // The display can come home while only the input connection is gone.
+  return { local: peer || (switchable && state.config.role === 'host' && !signal), peer }
+}
 // Keep save and start ordered, including when the native save rejects.
 export async function saveThenStart(
   run: ActionRunner,

@@ -34,6 +34,9 @@ const WAITING_FOR_SCREEN: &str =
 const UNKNOWN_PEER: &str = "peer";
 const PICTURE_UNREADABLE: &str = "输入源指令已发送，稳定等待已超时；暂未确认实际画面，可稍后重试";
 
+/// Why nothing is known about the picture while no reading has ended yet.
+const UNREAD: &str = "时限内没有完成任何一次读取";
+
 /// What one display transaction may use, fixed when it starts.
 struct Route<'a> {
     link: Option<&'a Arc<Link>>,
@@ -173,28 +176,44 @@ impl Runtime {
     }
 
     /// This computer's own reading decides. The peer is asked only while this
-    /// computer cannot use DDC itself.
+    /// computer cannot use DDC itself. The error is the reason for the log.
     pub(super) async fn read_shared_source(
         &self,
         link: Option<&Arc<Link>>,
         peer: &str,
-    ) -> Option<String> {
+    ) -> std::result::Result<String, String> {
         let s = self.snapshot().await;
         if s.config.display_method == DisplayMethod::Ddc {
-            return self.read_display_source(peer).await.ok().flatten();
+            return self.read_known_display_source(peer).await.map_err(|error| {
+                let reason = format!("{error:#}");
+                if s.config.display_id.is_empty() {
+                    return reason;
+                }
+                reason.replace(&s.config.display_id, "[MONITOR]")
+            });
         }
-        let link = link?;
+        let link = link.ok_or("与能读取显示器的电脑没有连接")?;
         let limit = self.switch_protection.timing.attempt / PEER_SHARE;
         let value = tokio::time::timeout(
             limit,
             link.session.request("get-input-source", Value::Null, limit),
         )
         .await
-        .ok()?
-        .ok()?;
+        .map_err(|_| "对端读取显示器超时")?
+        .map_err(|error| format!("对端读取显示器失败：{error:#}"))?;
         serde_json::from_value::<Option<String>>(value)
-            .ok()?
+            .ok()
+            .flatten()
             .filter(|source| source == &s.device_id || source == peer)
+            .ok_or_else(|| "对端没有读到两台电脑中任何一台的输入源".into())
+    }
+
+    /// For a reading outside a display attempt, which records its own.
+    pub(super) async fn trace_read_failure(&self, read: &std::result::Result<String, String>) {
+        if let Err(error) = read {
+            self.trace("display.readFailed", json!({"error":error}))
+                .await;
+        }
     }
 
     /// Sends one command and waits until reads confirm it or its time is over.
@@ -284,7 +303,7 @@ impl Runtime {
             return Outcome::Unconfirmed(write_failure(&s, &route.previous, local, peer));
         }
 
-        let latest = SyncMutex::new(None::<String>);
+        let latest = SyncMutex::new(Err::<String, String>(UNREAD.into()));
         let confirm = async {
             tokio::time::sleep_until(sent + timing.minimum).await;
             let mut matches = 0;
@@ -292,7 +311,7 @@ impl Runtime {
                 let source = self
                     .read_shared_source(route.open_link(), &route.peer)
                     .await;
-                matches = if source.as_deref() == Some(target) {
+                matches = if source.as_deref() == Ok(target) {
                     matches + 1
                 } else {
                     0
@@ -306,13 +325,16 @@ impl Runtime {
             stop = self.wait_display_stop(route) => return stop,
             result = tokio::time::timeout_at(deadline, confirm) => result.is_ok(),
         };
-        let latest = latest.into_inner().unwrap();
+        let (latest, read_error) = match latest.into_inner().unwrap() {
+            Ok(source) => (Some(source), None),
+            Err(error) => (None, Some(error)),
+        };
         // The first read after a change is often invalid, which can leave time
         // for only one good read. The newest read still decides at the deadline.
         let confirmed = confirmed || latest.as_deref() == Some(target);
         self.trace(
             "display.confirmCompleted",
-            json!({"target":target,"readbackConsistent":confirmed,"latest":latest,
+            json!({"target":target,"readbackConsistent":confirmed,"latest":latest,"readError":read_error,
                 "localAccepted":local.as_ref().map(Result::is_ok)}),
         )
         .await;
@@ -397,8 +419,10 @@ impl Runtime {
                 return;
             }
             let peer = s.peer.map_or_else(|| peer.clone(), |peer| peer.id);
-            let source = match self.read_shared_source(link.as_ref(), &peer).await {
-                Some(source) if source != target => source,
+            let read = self.read_shared_source(link.as_ref(), &peer).await;
+            self.trace_read_failure(&read).await;
+            let source = match read {
+                Ok(source) if source != target => source,
                 _ => return,
             };
             if superseded() {
@@ -450,6 +474,8 @@ impl Runtime {
             Some(link) => self.publish_control(link, None).await,
             None => self.publish(),
         }
+        // Also for a session that began meanwhile.
+        self.align_provider_edge().await;
     }
 
     /// Records the result and ends the protection in one step, so a lost
@@ -827,8 +853,11 @@ impl Runtime {
             } else if ended.only_if_left {
                 self.read_after_waking(&route).await
             } else {
-                self.read_shared_source(route.open_link(), &route.peer)
-                    .await
+                let read = self
+                    .read_shared_source(route.open_link(), &route.peer)
+                    .await;
+                self.trace_read_failure(&read).await;
+                read.ok()
             };
             let stayed =
                 ended.only_if_left && settled && shown.as_ref().is_none_or(|shown| shown == host);
@@ -893,9 +922,10 @@ impl Runtime {
         let deadline = Instant::now() + timing.attempt;
         let mut last = None;
         loop {
-            let source = self
+            let read = self
                 .read_shared_source(route.open_link(), &route.peer)
                 .await;
+            let source = read.as_ref().ok().cloned();
             if source.is_some() && source == last {
                 return source;
             }
@@ -904,6 +934,9 @@ impl Runtime {
                 return None;
             }
             if Instant::now() >= deadline {
+                if last.is_none() {
+                    self.trace_read_failure(&read).await;
+                }
                 return last;
             }
             tokio::time::sleep(timing.poll).await;

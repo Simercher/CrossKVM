@@ -172,6 +172,18 @@ fn next_title(
     (!edge_lock_showing).then(|| tray_title(notice, returned))
 }
 
+/// Writes that text, unless an edge lock notice is showing right now.
+#[cfg(any(target_os = "macos", test))]
+pub(super) fn update_title(
+    notice: Option<&ClipboardNotice>,
+    returned: Option<crate::runtime::ReturnNotice>,
+    set_title: impl FnOnce(Option<&str>),
+) {
+    if let Some(title) = next_title(edge_lock::notice_showing(), notice, returned) {
+        set_title(title.as_deref());
+    }
+}
+
 /// Show a short text where clipboard notices appear, until refresh_locale.
 pub(super) fn show_text(app: &tauri::AppHandle, text: &str) {
     #[cfg(target_os = "macos")]
@@ -194,9 +206,9 @@ fn apply_notice(app: &tauri::AppHandle, notice: Option<&ClipboardNotice>) {
             let returned = app
                 .try_state::<Arc<Runtime>>()
                 .and_then(|runtime| runtime.current_return_notice());
-            if let Some(title) = next_title(edge_lock::notice_showing(), notice, returned) {
-                let _ = tray.set_title(title.as_deref());
-            }
+            update_title(notice, returned, |title| {
+                let _ = tray.set_title(title);
+            });
         }
     }
     #[cfg(windows)]

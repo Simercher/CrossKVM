@@ -169,6 +169,74 @@ describe('truthful workspace state', () => {
   })
 })
 
+describe('switch buttons follow the tray menu', () => {
+  function enabled(change: (state: Snapshot) => void, busy = false) {
+    const state = snapshot()
+    state.running = true
+    state.connected = true
+    state.engine = 'ready'
+    state.config.role = 'host'
+    change(state)
+    const html = renderToStaticMarkup(
+      createElement(DashboardPage, {
+        state,
+        busy,
+        displayConfigured: true,
+        onAction: () => {},
+        onNavigate: () => {},
+        onOpenDisplayPreset: () => {},
+        onSwitch: () => {},
+        onLockPeer: () => {},
+      }),
+    )
+    // The device tile and the button below it always agree.
+    const usable = (texts: string[]) => {
+      const buttons = (html.match(/<button.*?<\/button>/gs) ?? []).filter((button) =>
+        texts.some((text) => button.includes(text)),
+      )
+      expect(buttons).toHaveLength(2)
+      const states = buttons.map((button) => !button.includes('disabled=""'))
+      expect(states[0]).toBe(states[1])
+      return states[0]
+    }
+    return [usable(['切到本机', '本机 ·']), usable(['切到对端', '已连接 ·', '等待连接 ·'])]
+  }
+
+  it('allows both while everything is ready', () => {
+    expect(enabled(() => {})).toEqual([true, true])
+  })
+
+  it('allows only the way home while the input connection or a closing session is down', () => {
+    for (const engine of ['starting', 'stopped', 'error'] as const) {
+      expect(enabled((s) => void (s.engine = engine))).toEqual([true, false])
+    }
+  })
+
+  it('allows neither when the tray does not', () => {
+    const down = (change: (state: Snapshot) => void) => (state: Snapshot) => {
+      state.engine = 'starting'
+      change(state)
+    }
+    for (const change of [
+      (s: Snapshot) => void (s.config.role = 'client'),
+      (s: Snapshot) => void (s.switching = true),
+      (s: Snapshot) => void (s.connected = false),
+      (s: Snapshot) => void (s.running = false),
+      (s: Snapshot) => void (s.config.displayMethod = 'signal'),
+      (s: Snapshot) => void (s.displaySource = { kind: 'checking' }),
+    ]) {
+      expect(enabled(down(change))).toEqual([false, false])
+    }
+    expect(enabled(() => {}, true)).toEqual([false, false])
+    expect(enabled((s) => void (s.switching = true))).toEqual([false, false])
+    const unknownSignal = (s: Snapshot) => {
+      s.config.displayMethod = 'signal'
+      s.displayStatus = 'uncertain'
+    }
+    expect(enabled(unknownSignal)).toEqual([false, false])
+  })
+})
+
 describe('pairing actions and recovery', () => {
   it('never starts a connection after save failure, and otherwise awaits saving first', async () => {
     const run = vi.fn(async (action: Action) => action.type !== 'save')

@@ -398,6 +398,8 @@ impl Runtime {
         }
         self.publish_control(link, result.as_ref().err().map(|e| format!("{e:#}")))
             .await;
+        // The display may have gone back to its previous input meanwhile.
+        self.align_provider_edge_locked(link).await;
         if result.is_ok() {
             self.trace("output.completed", json!({"target":target,"keyboardConfirmed":true,"outputCommandsAccepted":true,"pictureVerified":false})).await;
             self.log("success", "已完成输出与键鼠切换，无需手动确认；若显示器未自动选源，可重试或恢复输出。软件无法直接读取实际输入源。").await;

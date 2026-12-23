@@ -37,6 +37,8 @@ async fn an_unreadable_display_relies_on_the_last_confirmed_picture() {
         f.active().await.as_deref() == Some(PEER)
     })
     .await;
+    let failures = f.traced("display.readFailed").await;
+    assert_eq!(failures.len(), 1, "once, not once per reading");
 }
 
 #[tokio::test]

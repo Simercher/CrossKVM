@@ -40,6 +40,8 @@ impl Runtime {
             );
             this.end_emergency(emergency).await;
             this.publish_control(&link, None).await;
+            // Restarts the engine, so only once both are back.
+            this.align_provider_edge().await;
         });
     }
 
@@ -97,7 +99,8 @@ impl Runtime {
         if let Some(peer) = s.peer.filter(|_| believed_here) {
             // Only a reading proves it: the monitor has buttons of its own.
             let shown = self.read_shared_source(Some(link), &peer.id).await;
-            if shown.as_deref() == Some(host) {
+            self.trace_read_failure(&shown).await;
+            if shown.is_ok_and(|shown| shown == host) {
                 self.switch_protection.decide_picture();
                 drop(permit);
                 self.keep_guarding(link.epoch, host);

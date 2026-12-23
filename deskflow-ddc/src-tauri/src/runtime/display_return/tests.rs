@@ -247,6 +247,61 @@ esac
         i.state.last_display_device_id = Some(PEER.into());
     }
 
+    /// Input-only mode with a screen of its own only on this computer, and an
+    /// engine whose edge to the peer is open. Restarting that engine always
+    /// fails here, because the fixture has none.
+    pub(in crate::runtime) async fn open_peer_edge(&self) {
+        self.video("manual").await;
+        let mut i = self.runtime.inner.lock().await;
+        i.state.config.retained_display_id = "internal".into();
+        i.state.config.layout_side = "left".into();
+        drop(i);
+        self.link()
+            .await
+            .peer
+            .send_replace(Some(super::super::tests::peer()));
+        *self.runtime.engine.lock().await =
+            Some(Engine::test_with_provider_edges(engine::ProviderEdges {
+                outgoing: true,
+                incoming: false,
+            }));
+    }
+
+    /// The details of every diagnostic record of this kind.
+    pub(in crate::runtime) async fn traced(&self, event: &str) -> Vec<Value> {
+        let directory = self
+            .runtime
+            .inner
+            .lock()
+            .await
+            .diagnostics
+            .directory
+            .clone();
+        std::fs::read_to_string(directory.join("deskflow-ddc.jsonl"))
+            .unwrap_or_default()
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).unwrap())
+            .filter(|record| record["event"] == event)
+            .map(|record| record["details"].clone())
+            .collect()
+    }
+
+    /// The engine was told once to close the edge, and its failed restart did
+    /// not turn the return into an error or a notice.
+    pub(in crate::runtime) async fn assert_peer_edge_closed_quietly(&self) {
+        until("edge update", || async {
+            self.link().await.session.closed.is_cancelled()
+        })
+        .await;
+        let updates = self.traced("engine.edgeReconfigureStarted").await;
+        assert_eq!(updates.len(), 1);
+        assert_eq!(
+            updates[0]["desired"],
+            json!({"outgoing":false,"incoming":false})
+        );
+        assert_eq!(self.runtime.snapshot().await.last_error, None);
+    }
+
     pub(in crate::runtime) async fn assert_on_controller(&self) {
         let s = self.runtime.snapshot().await;
         assert_eq!(s.display_device_id.as_deref(), Some(self.local.as_str()));
@@ -1508,6 +1563,86 @@ async fn after_landing_on_the_peers_own_screen_only_the_picture_is_corrected() {
     assert_eq!(f.injected("host"), injected);
     assert_eq!(f.active().await.as_deref(), Some(PEER));
     assert_eq!(f.notice(), Some(ReturnNotice::Returned), "nothing new");
+}
+
+#[tokio::test]
+async fn correcting_a_late_picture_closes_the_edge_to_the_peer() {
+    let f = returned_with_a_command_still_hanging().await;
+    // The last error of the failed switch. Nothing more may follow.
+    until("report", || async {
+        f.runtime.snapshot().await.last_error.as_deref() == Some(RETURNED)
+    })
+    .await;
+    f.runtime.inner.lock().await.state.last_error = None;
+    f.open_peer_edge().await;
+    until("late command", || async { f.picture() == PEER_INPUT }).await;
+    until("correction", || async { f.picture() == LOCAL_INPUT }).await;
+    f.released().await;
+    f.assert_peer_edge_closed_quietly().await;
+    f.assert_on_controller().await;
+    assert_eq!(f.notice(), Some(ReturnNotice::Returned), "nothing new");
+}
+
+#[tokio::test]
+async fn an_unreadable_display_is_explained_once_per_attempt() {
+    for (value, flag, reason) in [
+        (LOCAL_INPUT, Some("unreadable"), "原生调用失败"),
+        ("99", None, "99"),
+        ("garbage", None, "没有返回有效的输入源"),
+    ] {
+        let f = Fixture::new(PeerDdc::Fails).await;
+        // Commands are accepted, but the monitor keeps its state.
+        f.flag("stuck", "");
+        f.flag("current", value);
+        if let Some(flag) = flag {
+            f.flag(flag, "");
+        }
+        f.push_edge(PEER).await;
+        f.released().await;
+        let attempts = f.traced("display.confirmCompleted").await;
+        assert_eq!(attempts.len(), 3, "two attempts and the return: {value}");
+        for attempt in attempts {
+            assert_eq!(attempt["latest"], Value::Null);
+            let error = attempt["readError"].as_str().unwrap();
+            assert!(error.contains(reason), "{error}");
+            assert!(!error.contains("external"), "names no monitor: {error}");
+        }
+        assert!(f.traced("display.readFailed").await.is_empty());
+    }
+}
+
+#[tokio::test]
+async fn a_reading_that_never_ends_is_explained_too() {
+    let f = Fixture::new(PeerDdc::Fails).await;
+    f.flag("slow-read", "1");
+    f.push_edge(PEER).await;
+    f.released().await;
+    let attempts = f.traced("display.confirmCompleted").await;
+    assert_eq!(attempts[0]["readError"], UNREAD);
+}
+
+#[tokio::test]
+async fn a_successful_reading_records_no_failure() {
+    let f = Fixture::new(PeerDdc::Fails).await;
+    f.push_edge(PEER).await;
+    f.released().await;
+    let attempts = f.traced("display.confirmCompleted").await;
+    assert_eq!(attempts[0]["latest"], PEER);
+    assert_eq!(attempts[0]["readError"], Value::Null);
+}
+
+#[tokio::test]
+async fn a_failed_reading_before_a_return_is_recorded_once() {
+    let f = Fixture::new(PeerDdc::Fails).await;
+    f.on_peer().await;
+    f.flag("unreadable", "");
+    f.disconnect().await;
+    let failures = f.traced("display.readFailed").await;
+    assert_eq!(failures.len(), 1, "{failures:?}");
+    assert!(failures[0]["error"]
+        .as_str()
+        .unwrap()
+        .contains("原生调用失败"));
 }
 
 #[tokio::test]

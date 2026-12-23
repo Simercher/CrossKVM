@@ -72,12 +72,19 @@ impl Runtime {
     async fn shown_peer(&self, link: &Arc<Link>) -> std::result::Result<Option<String>, ()> {
         let s = self.snapshot().await;
         let Some(peer) = &s.peer else { return Err(()) };
+        let mut failed = None;
         for _ in 0..RESUME_READS {
             match self.read_shared_source(Some(link), &peer.id).await {
-                Some(source) if source == s.device_id => return Err(()),
-                Some(source) => return Ok(Some(source)),
-                None => tokio::time::sleep(self.switch_protection.timing.poll).await,
+                Ok(source) if source == s.device_id => return Err(()),
+                Ok(source) => return Ok(Some(source)),
+                error => {
+                    failed = Some(error);
+                    tokio::time::sleep(self.switch_protection.timing.poll).await;
+                }
             }
+        }
+        if let Some(failed) = failed {
+            self.trace_read_failure(&failed).await;
         }
         Ok(None)
     }

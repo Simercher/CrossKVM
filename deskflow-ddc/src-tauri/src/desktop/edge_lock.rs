@@ -51,46 +51,71 @@ pub(super) fn toggle_from_tray(app: &tauri::AppHandle) {
     });
 }
 
-pub(super) fn start(app: tauri::AppHandle, runtime: Arc<Runtime>) {
-    sync_shortcut(app.clone(), runtime.clone());
-    let mut updates = runtime.updates.subscribe();
-    let mut notices = runtime.edge_lock_notices();
-    tauri::async_runtime::spawn(async move {
-        let mut icon_locked = false;
-        let mut notice_end: Option<tokio::time::Instant> = None;
-        loop {
-            let snapshot = runtime.snapshot().await;
-            if snapshot.edges_locked() != icon_locked {
-                icon_locked = !icon_locked;
-                set_icon(&app, icon_locked);
-                app.state::<TrayControls>().sync(&snapshot);
-            }
-            tokio::select! {
-                _ = runtime.shutdown.cancelled() => break,
-                changed = updates.changed() => if changed.is_err() { break },
-                changed = notices.changed() => {
-                    if changed.is_err() {
-                        break;
-                    }
-                    let notice = *notices.borrow_and_update();
-                    show_notice(&app, notice);
-                    notice_end = Some(tokio::time::Instant::now() + NOTICE_DURATION);
-                }
-                _ = tokio::time::sleep_until(notice_end.unwrap_or_else(tokio::time::Instant::now)),
-                    if notice_end.is_some() =>
-                {
-                    notice_end = None;
-                    NOTICE_SHOWING.store(false, Ordering::Release);
-                    clipboard_notice::refresh_locale(&app, &runtime);
-                }
-            }
-        }
-    });
+/// What the lock changes in the tray.
+trait LockTray {
+    fn set_locked(&self, snapshot: &Snapshot);
+    fn show_text(&self, text: &str);
+    /// Puts back what the lock notice covered.
+    fn refresh(&self, runtime: &Runtime);
 }
 
-fn show_notice(app: &tauri::AppHandle, notice: EdgeLockNotice) {
-    NOTICE_SHOWING.store(true, Ordering::Release);
-    clipboard_notice::show_text(app, state_label(notice.locked));
+impl LockTray for tauri::AppHandle {
+    fn set_locked(&self, snapshot: &Snapshot) {
+        set_icon(self, snapshot.edges_locked());
+        self.state::<TrayControls>().sync(snapshot);
+    }
+
+    fn show_text(&self, text: &str) {
+        clipboard_notice::show_text(self, text);
+    }
+
+    fn refresh(&self, runtime: &Runtime) {
+        clipboard_notice::refresh_locale(self, runtime);
+    }
+}
+
+pub(super) fn start(app: tauri::AppHandle, runtime: Arc<Runtime>) {
+    sync_shortcut(app.clone(), runtime.clone());
+    let updates = runtime.updates.subscribe();
+    let notices = runtime.edge_lock_notices();
+    tauri::async_runtime::spawn(show_changes(app, runtime, updates, notices));
+}
+
+async fn show_changes(
+    tray: impl LockTray,
+    runtime: Arc<Runtime>,
+    mut updates: tokio::sync::watch::Receiver<Snapshot>,
+    mut notices: tokio::sync::watch::Receiver<EdgeLockNotice>,
+) {
+    let mut icon_locked = false;
+    let mut notice_end: Option<tokio::time::Instant> = None;
+    loop {
+        let snapshot = runtime.snapshot().await;
+        if snapshot.edges_locked() != icon_locked {
+            icon_locked = !icon_locked;
+            tray.set_locked(&snapshot);
+        }
+        tokio::select! {
+            _ = runtime.shutdown.cancelled() => break,
+            changed = updates.changed() => if changed.is_err() { break },
+            changed = notices.changed() => {
+                if changed.is_err() {
+                    break;
+                }
+                let notice = *notices.borrow_and_update();
+                NOTICE_SHOWING.store(true, Ordering::Release);
+                tray.show_text(state_label(notice.locked));
+                notice_end = Some(tokio::time::Instant::now() + NOTICE_DURATION);
+            }
+            _ = tokio::time::sleep_until(notice_end.unwrap_or_else(tokio::time::Instant::now)),
+                if notice_end.is_some() =>
+            {
+                notice_end = None;
+                NOTICE_SHOWING.store(false, Ordering::Release);
+                tray.refresh(&runtime);
+            }
+        }
+    }
 }
 
 /// Both images are templates, so macOS colors them for the menu bar.
@@ -165,6 +190,7 @@ fn sync_shortcut(app: tauri::AppHandle, runtime: Arc<Runtime>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::runtime::ReturnNotice;
 
     #[test]
     fn notices_and_menu_follow_the_interface_language() {
@@ -177,6 +203,81 @@ mod tests {
         assert_eq!(state_label(true), "Edges locked");
         assert_eq!(state_label(false), "Edges unlocked");
         crate::i18n::set_locale("zh-CN");
+    }
+
+    /// Which notice has the place beside the tray icon. The text itself depends
+    /// on the language, which other tests change meanwhile.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Shown {
+        Nothing,
+        Lock,
+        Return(ReturnNotice),
+    }
+
+    /// Writes to that place the way the real tray does.
+    #[derive(Clone)]
+    struct FakeTray(Arc<std::sync::Mutex<Shown>>);
+
+    impl FakeTray {
+        fn shown(&self) -> Shown {
+            *self.0.lock().unwrap()
+        }
+
+        async fn wait_for(&self, wanted: Shown) {
+            tokio::time::timeout(NOTICE_DURATION * 2, async {
+                while self.shown() != wanted {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            })
+            .await
+            .unwrap_or_else(|_| panic!("expected {wanted:?}, shown {:?}", self.shown()));
+        }
+    }
+
+    impl LockTray for FakeTray {
+        fn set_locked(&self, _: &Snapshot) {}
+
+        fn show_text(&self, _: &str) {
+            *self.0.lock().unwrap() = Shown::Lock;
+        }
+
+        fn refresh(&self, runtime: &Runtime) {
+            let returned = runtime.current_return_notice();
+            clipboard_notice::update_title(None, returned, |_| {
+                *self.0.lock().unwrap() = returned.map_or(Shown::Nothing, Shown::Return);
+            });
+        }
+    }
+
+    #[tokio::test]
+    async fn a_lock_notice_is_not_overwritten_and_gives_the_place_back_when_it_ends() {
+        let directory = tempfile::tempdir().unwrap();
+        let runtime = crate::runtime::test_runtime(directory.path());
+        let tray = FakeTray(Arc::new(std::sync::Mutex::new(Shown::Nothing)));
+        let updates = runtime.updates.subscribe();
+        let notices = runtime.edge_lock_notices();
+        let showing = tokio::spawn(show_changes(
+            tray.clone(),
+            runtime.clone(),
+            updates,
+            notices,
+        ));
+
+        runtime.show_return_notice(ReturnNotice::Returned);
+        tray.refresh(&runtime);
+        assert_eq!(tray.shown(), Shown::Return(ReturnNotice::Returned));
+
+        runtime.set_edge_lock(true).await.unwrap();
+        tray.wait_for(Shown::Lock).await;
+        // Another notice arrives while the lock notice shows.
+        runtime.show_return_notice(ReturnNotice::CheckInput);
+        tray.refresh(&runtime);
+        assert_eq!(tray.shown(), Shown::Lock);
+
+        tray.wait_for(Shown::Return(ReturnNotice::CheckInput)).await;
+        assert!(!notice_showing());
+        runtime.shutdown.cancel();
+        showing.await.unwrap();
     }
 
     #[cfg(target_os = "macos")]

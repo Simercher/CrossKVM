@@ -724,7 +724,8 @@ export const enMessages: Record<string, string> = {
   '停止共享后可修改；保存并开始共享后生效。Mac 上 Alt 对应 Option，F 功能键可能需要 Fn。':
     'Stop sharing to edit; takes effect on next start. On Mac, Alt is Option and F-keys may need Fn.',
   '恢复到键鼠提供端': 'Return to Host',
-  '保留快捷键，出现异常时尝试退回提供端。': 'Reserved recovery hotkey to return input to the host.',
+  '按下后，键鼠和画面都立刻回到键鼠提供端。':
+    'Returns both the input and the picture to the host at once.',
   '锁定 Windows 接收端': 'Lock Windows Client',
   '键鼠切到 Windows 后使用；也可从工作台或托盘菜单锁屏。Mac 上 Alt 对应 Option。':
     'Use while controlling Windows, or lock from Dashboard / tray menu. On Mac, Alt is Option.',

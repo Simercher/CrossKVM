@@ -1536,6 +1536,31 @@ mod peer_request_tests {
     }
 
     #[tokio::test]
+    async fn the_peers_edge_request_is_refused_in_follow_mode() {
+        let f = Fixture::new(PeerDdc::Fails).await;
+        let link = f.link().await;
+        let peer = super::super::tests::peer();
+        let id = peer.id.to_string();
+        link.peer.send_replace(Some(peer));
+        {
+            // Everything but the mode would allow it.
+            let mut i = f.runtime.inner.lock().await;
+            i.state.active_device_id = Some(id.clone());
+            i.state.display_device_id = Some(id.clone());
+            i.state.peer.as_mut().unwrap().id = id.clone();
+        }
+        let error = f
+            .runtime
+            .request(&link, "cross-screen", json!(0.5))
+            .await
+            .unwrap_err();
+        assert_eq!(error.to_string(), "当前不能跨屏");
+        assert_eq!(f.active().await, Some(id));
+        assert_eq!(f.injected("host"), 0);
+        assert!(f.writes().is_empty());
+    }
+
+    #[tokio::test]
     async fn a_failed_switch_the_peer_asked_for_is_logged_once() {
         let f = Fixture::new(PeerDdc::Fails).await;
         let link = f.link().await;

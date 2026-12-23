@@ -429,7 +429,7 @@ export function SettingsPage({
             )}
             <SettingRow
               title={t('恢复到键鼠提供端')}
-              meta={t('保留快捷键，出现异常时尝试退回提供端。')}
+              meta={t('按下后，键鼠和画面都立刻回到键鼠提供端。')}
             >
               <Kbd>Ctrl + Alt + Esc</Kbd>
             </SettingRow>

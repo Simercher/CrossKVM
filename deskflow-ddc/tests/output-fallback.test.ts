@@ -94,6 +94,7 @@ describe('experimental output fallback', () => {
 
   it('shows automatic completion with retry and recovery, without blocking later switches', () => {
     const snapshot = makeState()
+    snapshot.running = true
     snapshot.connected = true
     snapshot.engine = 'ready'
     snapshot.outputSwitch = { token, target: 'peer' }
