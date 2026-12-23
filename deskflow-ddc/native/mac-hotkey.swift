@@ -53,11 +53,13 @@ if action == "pointer" {
 // Internal chords bound by server_config in src-tauri/src/engine.rs.
 let withShift: CGEventFlags = [.maskControl, .maskAlternate, .maskShift]
 let withoutShift: CGEventFlags = [.maskControl, .maskAlternate]
+let withoutOption: CGEventFlags = [.maskControl, .maskShift]
 let chords: [String: (key: CGKeyCode, flags: CGEventFlags)] = [
     "host": (79, withShift), // F18
     "peer": (80, withShift), // F19
     "lock-on": (90, withShift), // F20
-    "lock-off": (90, withoutShift)
+    "lock-off": (90, withoutShift),
+    "game-on": (90, withoutOption)
 ]
 guard let (key, flags) = chords[action] else { fputs("Invalid shortcut target\n", stderr); exit(2) }
 guard AXIsProcessTrusted() else { fputs("需要辅助功能权限才能发送切换快捷键\n", stderr); exit(3) }

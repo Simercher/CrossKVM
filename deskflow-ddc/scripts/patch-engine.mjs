@@ -124,6 +124,7 @@ export function patchEngine(source, root) {
     'void OSXComputer::disable()\n{\n  showCursor();',
     'void OSXComputer::disable()\n{',
   )
+  patchGameMode(edit)
   patchMacHotkeys(edit)
   patchMacReceiver(edit)
   patchWindowsPrimary(edit)
@@ -147,6 +148,123 @@ export function patchEngine(source, root) {
     'src/lib/server/ClientProxy1_3.cpp',
     '  ProtocolUtil::writef(getStream(), kMsgCKeepAlive);',
     '  ProtocolUtil::writef(getStream(), kMsgCKeepAlive);\n  LOG_INFO("ddc transport heartbeat queued");',
+  )
+}
+
+// Game Mode: relative motion plus a locked cursor, set together by one action so
+// that the application needs a single confirmed command. It is separate from the
+// relative-moves option: that one also goes to the client, and a configuration
+// reload would reset it. Unlocking always ends it, so it never outlives the lock.
+function patchGameMode(edit) {
+  const file = (name) => `src/lib/server/${name}`
+  const states = `      kOff,
+      kOn,
+      kToggle
+    };
+`
+  const extendedStates = `      kOff,
+      kOn,
+      kToggle,
+      kDdcGameOn,
+      kDdcGamePressed,
+      kDdcGameReleased
+    };
+`
+  for (const [header, owner] of [
+    [file('InputFilter.h'), 'LockCursorToComputerAction'],
+    [file('Server.h'), 'LockCursorToComputerInfo'],
+  ])
+    edit(header, `${states}\n    explicit ${owner}(`, `${extendedStates}\n    explicit ${owner}(`)
+  edit(
+    file('InputFilter.cpp'),
+    `  static const char *s_mode[] = {"off", "on", "toggle"};
+
+  return deskflow::string::sprintf("lockCursorToScreen(%s)", s_mode[m_mode]);`,
+    `  static const char *s_mode[] = {
+      "lockCursorToScreen(off)", "lockCursorToScreen(on)", "lockCursorToScreen(toggle)",
+      "gameMode(on)", "gameMode(pressed)", "gameMode(released)"
+  };
+
+  return s_mode[m_mode];`,
+  )
+  edit(
+    file('InputFilter.cpp'),
+    `      Server::LockCursorToComputerInfo::kToggle
+  };`,
+    `      Server::LockCursorToComputerInfo::kToggle, Server::LockCursorToComputerInfo::kDdcGameOn,
+      Server::LockCursorToComputerInfo::kDdcGamePressed, Server::LockCursorToComputerInfo::kDdcGameReleased
+  };`,
+  )
+  edit(
+    file('Config.cpp'),
+    '  else if (name == "restartServer") {',
+    `  else if (name == "gameMode") {
+    using enum InputFilter::LockCursorToComputerAction::Mode;
+    const std::string arg = args.size() == 1 ? args[0] : "";
+    if (arg != "on" && arg != "pressed" && arg != "released") {
+      throw ServerConfigReadException(s, "syntax for action: gameMode({on|pressed|released})");
+    }
+    const auto mode = arg == "on" ? kDdcGameOn : arg == "pressed" ? kDdcGamePressed : kDdcGameReleased;
+    action = new InputFilter::LockCursorToComputerAction(m_events, mode);
+  }
+
+  else if (name == "restartServer") {`,
+  )
+  edit(
+    file('Server.h'),
+    '  bool m_relativeMoves = false;',
+    `  bool m_relativeMoves = false;
+  bool m_ddcGameMode = false;
+  bool m_ddcGameKeyDown = false;`,
+  )
+  for (const condition of ['m_active != m_primaryClient', 'isLockedToComputerServer()'])
+    edit(
+      file('Server.cpp'),
+      `  if (m_relativeMoves && ${condition}) {`,
+      `  if ((m_relativeMoves || m_ddcGameMode) && ${condition}) {`,
+    )
+  edit(
+    file('Server.cpp'),
+    `  switch (info->m_state) {
+  default:
+  case LockCursorToComputerInfo::kOn:`,
+    `  switch (info->m_state) {
+  case LockCursorToComputerInfo::kDdcGamePressed:
+    // A held hotkey repeats. Report its first key-down; the application decides.
+    if (!m_ddcGameKeyDown) {
+      m_ddcGameKeyDown = true;
+      LOG_INFO("ddc game mode hotkey pressed");
+    }
+    return;
+
+  case LockCursorToComputerInfo::kDdcGameReleased:
+    m_ddcGameKeyDown = false;
+    return;
+
+  case LockCursorToComputerInfo::kDdcGameOn:
+    // Logged for every command, so that a repeated one is confirmed as well,
+    // and before the line about the lock, which belongs to it.
+    m_ddcGameMode = true;
+    LOG_INFO("ddc game mode on");
+    newState = true;
+    break;
+
+  default:
+  case LockCursorToComputerInfo::kOn:`,
+  )
+  edit(
+    file('Server.cpp'),
+    `  // enter new state
+  if (newState != m_lockedToComputer) {`,
+    `  if (!newState && m_ddcGameMode) {
+    // Nobody knows where the pointer is on the client, so settle that first.
+    stopRelativeMoves();
+    m_ddcGameMode = false;
+    LOG_INFO("ddc game mode off");
+  }
+
+  // enter new state
+  if (newState != m_lockedToComputer) {`,
   )
 }
 

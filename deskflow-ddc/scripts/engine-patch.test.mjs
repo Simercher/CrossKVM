@@ -399,6 +399,126 @@ int main() {
   })
 })
 
+test('game mode sends motion as deltas only while it is on and never outlives the lock', () => {
+  patchedFixture(({ dir, source }) => {
+    const server = readFileSync(join(source, 'src/lib/server/Server.cpp'), 'utf8')
+    const filter = readFileSync(join(source, 'src/lib/server/InputFilter.cpp'), 'utf8')
+    const handler = cppMethod(server, 'void Server::handleLockCursorToComputerEvent(')
+    const stop = cppMethod(server, 'void Server::stopRelativeMoves()')
+    const options = cppMethod(server, 'void Server::processOptions()')
+    const move = cppMethod(server, 'void Server::onMouseMoveSecondary(')
+    // Everything after this point is the unchanged absolute path.
+    const relative = `${move.slice(0, move.indexOf('  // save old position'))} ++absolute; }`
+    const perform = cppMethod(filter, 'void InputFilter::LockCursorToComputerAction::perform(')
+    const states = (file, name) =>
+      readFileSync(join(source, `src/lib/server/${file}.h`), 'utf8').match(
+        new RegExp(`enum ${name}\\s*\\{[^}]*kDdcGameOn[^}]*\\};`),
+      )[0]
+    const harness = `
+#include <cassert>
+#include <cstdint>
+#include <cstdio>
+#include <map>
+#include <string>
+#include <vector>
+using Lines=std::vector<std::string>;
+static Lines lines;
+template <class... A> void record(const char *format, A... args) {
+  char text[256]; std::snprintf(text, sizeof text, format, args...); lines.push_back(text); }
+void record(const char *text) { lines.push_back(text); }
+#define LOG_INFO(...) record(__VA_ARGS__)
+#define LOG_VERBOSE(...) ((void)0)
+#define LOG_ERR(...) ((void)0)
+enum class EventTypes { ServerLockCursorToComputer };
+struct Event { void *data; enum class EventFlags { DeliverImmediately };
+  explicit Event(void *d) : data(d) {}
+  Event(EventTypes, void *, void *d, EventFlags) : data(d) {}
+  void *getData() const { return data; } void *getTarget() const { return nullptr; } };
+struct BaseClientProxy { int moves=0, deltas=0, x=0, y=0, dx=0, dy=0;
+  void getShape(int32_t &ax, int32_t &ay, int32_t &aw, int32_t &ah) const { ax=100; ay=0; aw=800; ah=600; }
+  void mouseMove(int32_t nx, int32_t ny) { ++moves; x=nx; y=ny; }
+  void mouseRelativeMove(int32_t rx, int32_t ry) { ++deltas; dx=rx; dy=ry; }
+  void reconfigure(uint32_t) {} };
+using OptionID=uint32_t; using OptionValue=int32_t;
+enum : uint32_t { kOptionComputerSwitchDelay, kOptionComputerSwitchTwoTap, kOptionRelativeMouseMoves,
+  kOptionDefaultLockToComputerState, kOptionDisableLockToComputer, kOptionClipboardSharing,
+  kOptionClipboardSharingSize };
+struct Config { using ScreenOptions=std::map<uint32_t,int32_t>; ScreenOptions all;
+  const ScreenOptions *getOptions(const std::string &) const { return &all; } };
+struct Settings { static int networkProtocol() { return 0; } };
+struct Server {
+  struct LockCursorToComputerInfo { ${states('Server', 'State')}
+    State m_state; explicit LockCursorToComputerInfo(State s) : m_state(s) {} };
+  BaseClientProxy *m_active, *m_primaryClient; Config *m_config;
+  bool m_relativeMoves=false, m_ddcGameMode=false, m_ddcGameKeyDown=false, m_lockedToComputer=false;
+  bool m_defaultLockToComputerState=false, m_disableLockToComputer=false, m_enableClipboard=true;
+  int32_t m_x=0, m_y=0, m_xDelta=0, m_yDelta=0, m_xDelta2=0, m_yDelta2=0, absolute=0, m_protocol=0;
+  double m_switchWaitDelay=0, m_switchTwoTapDelay=0; size_t m_maximumClipboardSize=0;
+  Server(BaseClientProxy *a, BaseClientProxy *p, Config *c) : m_active(a), m_primaryClient(p), m_config(c) {}
+  std::string getName(const BaseClientProxy *) const { return "peer"; }
+  uint32_t getActivePrimarySides() const { return 0; }
+  bool isLockedToComputerServer() const { return m_lockedToComputer; }
+  void stopSwitchWait() {} void stopSwitchTwoTap() {}
+  void handleLockCursorToComputerEvent(const Event &);
+  void stopRelativeMoves(); void processOptions(); void onMouseMoveSecondary(int32_t, int32_t);
+};
+struct Queue { Server *server; void addEvent(const Event &e) { server->handleLockCursorToComputerEvent(e);
+  delete static_cast<Server::LockCursorToComputerInfo *>(e.data); } };
+struct InputFilter { struct LockCursorToComputerAction { ${states('InputFilter', 'Mode')}
+  Mode m_mode; Queue *m_events; void perform(const Event &); }; };
+${handler}
+${stop}
+${options}
+${relative}
+${perform}
+using A=InputFilter::LockCursorToComputerAction;
+int main() {
+  BaseClientProxy mac, peer; Config config; config.all[kOptionRelativeMouseMoves]=0;
+  Server server(&peer, &mac, &config); Queue queue{&server};
+  auto act=[&](A::Mode mode) { lines.clear(); A{mode, &queue}.perform(Event(nullptr)); return lines; };
+  const Lines gameOn{"ddc game mode on"}, pressed{"ddc game mode hotkey pressed"},
+    locked{"cursor locked to current computer"}, unlocked{"cursor unlocked from current computer"},
+    gameOff{"ddc game mode off", unlocked[0]}, fromUnlocked{gameOn[0], locked[0]};
+  // The edge lock alone keeps sending positions.
+  act(A::kOn); server.onMouseMoveSecondary(3,4); assert(server.absolute==1 && peer.deltas==0);
+  // Game mode sends motion, and a repeated command is confirmed too.
+  assert(act(A::kDdcGameOn)==gameOn); assert(act(A::kDdcGameOn)==gameOn);
+  server.onMouseMoveSecondary(-5,9);
+  assert(peer.deltas==1 && peer.dx==-5 && peer.dy==9 && server.absolute==1);
+  // A layout reload applies the option, which stays off, and keeps game mode.
+  server.processOptions(); assert(server.m_ddcGameMode && server.m_lockedToComputer && peer.moves==0);
+  server.onMouseMoveSecondary(1,1); assert(peer.deltas==2);
+  // The hotkey only reports, once however long it is held.
+  assert(act(A::kDdcGamePressed)==pressed); assert(act(A::kDdcGamePressed).empty());
+  assert(act(A::kDdcGameReleased).empty()); assert(act(A::kDdcGamePressed)==pressed);
+  assert(server.m_ddcGameMode && server.m_lockedToComputer);
+  // An explicit lock state ends it; the position is settled once.
+  assert(act(A::kOff)==gameOff); assert(peer.moves==1 && peer.x==500 && peer.y==300);
+  assert(act(A::kOn)==locked); server.onMouseMoveSecondary(1,1);
+  assert(server.absolute==2 && peer.deltas==2);
+  assert(act(A::kOff)==unlocked); assert(peer.moves==1);
+  // It brings the lock with it, and nothing is warped while on the provider.
+  server.m_active=&mac; assert(act(A::kDdcGameOn)==fromUnlocked); assert(server.m_lockedToComputer);
+  server.onMouseMoveSecondary(1,1); assert(mac.deltas==0);
+  assert(act(A::kOff)==gameOff); assert(mac.moves==0);
+}
+`
+    writeFileSync(join(dir, 'game.cpp'), harness)
+    execFileSync('clang++', [
+      '-std=c++20',
+      '-Wall',
+      '-Wextra',
+      '-Werror',
+      join(dir, 'game.cpp'),
+      '-o',
+      join(dir, 'game'),
+    ])
+    execFileSync(join(dir, 'game'))
+    // The client is never told: it would restore an old position on entry.
+    assert.doesNotMatch(cppMethod(server, 'void Server::sendOptions('), /GameMode/)
+  })
+})
+
 test('mac hotkeys ignore Caps Lock; other modifiers stay exact and typing keeps its state', () => {
   patchedFixture(({ dir, source }) => {
     const mac = readFileSync(join(source, 'src/lib/platform/OSXComputer.mm'), 'utf8')
