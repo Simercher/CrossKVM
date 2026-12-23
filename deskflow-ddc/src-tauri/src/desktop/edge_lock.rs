@@ -104,7 +104,10 @@ async fn show_changes(
                 }
                 let notice = *notices.borrow_and_update();
                 NOTICE_SHOWING.store(true, Ordering::Release);
-                tray.show_text(state_label(notice.locked));
+                tray.show_text(match notice.game_mode {
+                    Some(on) => game_mode::state_label(on),
+                    None => state_label(notice.locked),
+                });
                 notice_end = Some(tokio::time::Instant::now() + NOTICE_DURATION);
             }
             _ = tokio::time::sleep_until(notice_end.unwrap_or_else(tokio::time::Instant::now)),
@@ -202,7 +205,11 @@ mod tests {
         assert_eq!(label(), "Edge Lock");
         assert_eq!(state_label(true), "Edges locked");
         assert_eq!(state_label(false), "Edges unlocked");
+        assert_eq!(game_mode::label(), "Game Mode");
+        assert_eq!(game_mode::state_label(true), "Game Mode on");
+        assert_eq!(game_mode::state_label(false), "Game Mode off");
         crate::i18n::set_locale("zh-CN");
+        assert_eq!(game_mode::state_label(true), "游戏模式已开启");
     }
 
     /// Which notice has the place beside the tray icon. The text itself depends

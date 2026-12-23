@@ -40,6 +40,12 @@ fn upgrade_config(config: &mut serde_json::Value) {
     };
     // The hotkey that switched between the computers was removed.
     config.remove("shortcut");
+    if let Some(free) = crate::model::free_game_shortcut(
+        config.get("lockShortcut").and_then(|key| key.as_str()),
+        config.get("gameShortcut").and_then(|key| key.as_str()),
+    ) {
+        config.insert("gameShortcut".into(), free.into());
+    }
     if !config.contains_key("crossScreenVideo") {
         // Signal Switch works only while edges hand over the input alone.
         let signal = config.get("displayMethod").is_some_and(|m| m == "signal");
@@ -348,6 +354,25 @@ mod tests {
         assert!(decode_settings(&saved).unwrap().edge_locked);
     }
     #[test]
+    fn a_saved_edge_lock_hotkey_stays_and_game_mode_takes_a_free_one() {
+        for (lock, saved, loaded) in [
+            ("control+alt+F9", None, "control+alt+G"),
+            ("control+alt+F9", Some("control+alt+F10"), "control+alt+F10"),
+            ("control+alt+F9", Some("control+alt+F9"), "control+alt+G"),
+            // Never offered, but the hotkey format allows it.
+            ("control+alt+G", None, "control+alt+shift+G"),
+        ] {
+            let mut old = older_settings();
+            old["config"]["lockShortcut"] = lock.into();
+            if let Some(saved) = saved {
+                old["config"]["gameShortcut"] = saved.into();
+            }
+            let config = &decoded(&old)["config"];
+            assert_eq!(config["lockShortcut"], lock);
+            assert_eq!(config["gameShortcut"], loaded, "{lock}/{saved:?}");
+        }
+    }
+    #[test]
     fn legacy_import_never_writes_source_or_copies_secret() {
         let dir = tempfile::tempdir().unwrap();
         let legacy = dir.path().join("legacy.json");
@@ -412,6 +437,7 @@ mod tests {
                     .as_object_mut()
                     .unwrap()
                     .remove("shortcut");
+                expected["config"]["gameShortcut"] = "control+alt+G".into();
                 expected["startup"] = loaded["startup"].clone();
                 assert_eq!(loaded, expected);
                 assert_eq!(decoded(&loaded), loaded);

@@ -509,6 +509,12 @@ impl Platform {
         self.run(self.input_helper(), &[action.into()]).await?;
         Ok(())
     }
+    /// Ask the running engine for Game Mode, which includes the edge lock.
+    pub async fn inject_game_mode(&self) -> Result<()> {
+        ensure!(platform() == "darwin", "只有 Mac 支持游戏模式");
+        self.run(self.input_helper(), &["game-on".into()]).await?;
+        Ok(())
+    }
     pub async fn point(&self, x: f64, y: f64) -> Result<()> {
         self.point_with_nudge(x, y, (0, 0)).await
     }

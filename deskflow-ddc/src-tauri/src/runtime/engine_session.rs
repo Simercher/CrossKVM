@@ -59,6 +59,7 @@ impl Runtime {
         } else {
             engine::ProviderEdges::default()
         };
+        self.reset_game_mode().await;
         self.spawn_engine_locked(&mut guard, link, peer, address, open_edges)
             .await
     }
@@ -115,7 +116,12 @@ impl Runtime {
             if !cfg!(any(windows, target_os = "macos")) || !self.current(link) {
                 return;
             }
-            let desired = windows_provider_edges(&self.snapshot().await);
+            let state = self.snapshot().await;
+            let desired = windows_provider_edges(&state);
+            let input_was_away = state
+                .active_device_id
+                .as_ref()
+                .is_some_and(|id| id != &state.device_id);
             let reconfigured = {
                 let mut guard = self.engine.lock().await;
                 if !self.current(link) {
@@ -180,7 +186,11 @@ impl Runtime {
             if !reconfigured {
                 return;
             }
+            // The new engine has the input on this computer.
             let Some(target) = restore_owner else {
+                if input_was_away {
+                    self.input_returned();
+                }
                 return;
             };
             let mut updates = self.updates.subscribe();
@@ -193,6 +203,9 @@ impl Runtime {
                 ) => result.is_ok_and(|wait| wait.is_ok()),
             };
             if !ready || !self.current(link) {
+                if input_was_away {
+                    self.input_returned();
+                }
                 self.trace(
                     "engine.edgeOwnerRestoreSkipped",
                     json!({"session":link.id,"target":target,"ready":ready}),
@@ -204,6 +217,9 @@ impl Runtime {
                 return;
             }
             let restored = self.inject_wait(link, target).await;
+            if restored.is_err() && input_was_away {
+                self.input_returned();
+            }
             self.trace(
                 "engine.edgeOwnerRestored",
                 json!({
@@ -496,13 +512,26 @@ impl Runtime {
                         }
                         if host {
                             this.observe_edge_lock(&line).await;
+                            if engine::is_game_mode_press(&line) {
+                                let runtime = this.clone();
+                                tokio::spawn(async move { runtime.press_game_mode().await });
+                            }
+                            let returned = |change: &Transition| {
+                                change.to == local_device_id && change.from != local_device_id
+                            };
                             if let Some(change) = parse_engine_transition(&line, "jump") {
+                                if returned(&change) {
+                                    this.input_returned();
+                                }
                                 if change.to == local_device_id {
                                     this.spawn_clipboard_local_entry(&context);
                                 }
                                 this.engine_forced_return(&context, change).await;
                             }
                             if let Some(change) = parse_transition(&line) {
+                                if returned(&change) {
+                                    this.input_returned();
+                                }
                                 if change.to == local_device_id {
                                     this.spawn_clipboard_local_entry(&context);
                                 }

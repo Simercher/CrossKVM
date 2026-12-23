@@ -176,13 +176,7 @@ fn server_config_for_platform(
         }
     }
     if c.role == "host" {
-        // Deskflow names letter keys by their lowercase character.
-        let lock = match c.lock_shortcut.rsplit_once('+') {
-            Some((modifiers, key)) if key.len() == 1 => {
-                format!("{modifiers}+{}", key.to_lowercase())
-            }
-            _ => c.lock_shortcut.clone(),
-        };
+        let lock = engine_key(&c.lock_shortcut);
         if platform == "darwin" {
             // The engine repeats a held hotkey, so toggling here would end in a
             // random state. Broadcasting stays off; only its unused target list
@@ -194,8 +188,27 @@ fn server_config_for_platform(
             text += &format!("\tkeystroke({}) = {pressed};{released}\n", chord(&lock));
             // The modifiers may be released before the key. The engine matches a
             // modifiers-only hotkey with Option as alt, hence no chord() here.
-            let modifiers = lock.rsplit_once('+').map_or("", |(modifiers, _)| modifiers);
-            text += &format!("\tkeystroke({modifiers}) = ;{released}\n");
+            let modifiers = modifiers_of(&lock);
+            if c.engine_has_game_mode() {
+                // The patched engine reports the first key-down of its own hotkey
+                // (scripts/patch-engine.mjs). Only one modifiers-only hotkey is
+                // active at a time, so each one releases both keys.
+                let game = engine_key(&c.game_shortcut);
+                text += &format!(
+                    "\tkeystroke({}) = gameMode(pressed);gameMode(released)\n",
+                    chord(&game)
+                );
+                text += &format!("\tkeystroke({modifiers}) = ;{released},gameMode(released)\n");
+                let game_modifiers = modifiers_of(&game);
+                if game_modifiers != modifiers {
+                    text += &format!(
+                        "\tkeystroke({game_modifiers}) = ;{released},gameMode(released)\n"
+                    );
+                }
+                text += &format!("\tkeystroke({}) = gameMode(on)\n", chord(GAME_MODE_ON));
+            } else {
+                text += &format!("\tkeystroke({modifiers}) = ;{released}\n");
+            }
             // Internal chords injected by Platform::inject_edge_lock. The engine
             // logs only a real change, so the opposite state comes first: even a
             // repeated command is confirmed. The engine performs both actions in
@@ -221,6 +234,27 @@ fn server_config_for_platform(
 /// F20 is outside the user-selectable F1-F17; native/mac-hotkey.swift sends these.
 const EDGE_LOCK_ON: &str = "control+alt+shift+F20";
 const EDGE_LOCK_OFF: &str = "control+alt+F20";
+/// Turns Game Mode on together with the lock; either lock command turns it off.
+const GAME_MODE_ON: &str = "control+shift+F20";
+/// Deskflow names letter keys by their lowercase character.
+fn engine_key(shortcut: &str) -> String {
+    match shortcut.rsplit_once('+') {
+        Some((modifiers, key)) if key.len() == 1 => {
+            format!("{modifiers}+{}", key.to_lowercase())
+        }
+        _ => shortcut.to_owned(),
+    }
+}
+fn modifiers_of(shortcut: &str) -> &str {
+    shortcut
+        .rsplit_once('+')
+        .map_or("", |(modifiers, _)| modifiers)
+}
+/// The patched engine reports the first key-down of the Game Mode hotkey.
+pub(crate) fn is_game_mode_press(line: &str) -> bool {
+    line.split_once("INFO: ")
+        .is_some_and(|(_, message)| message.trim() == "ddc game mode hotkey pressed")
+}
 /// The emergency return names both computers, in the engine's own order.
 fn is_emergency_marker(line: &str) -> bool {
     let ids = line
@@ -1634,13 +1668,17 @@ mod tests {
                 .filter(|line| line.contains("keyboardBroadcast") && !line.contains("Escape"))
                 .collect();
             let released = format!("keyboardBroadcast(off,sb-{remote})");
-            assert_eq!(
-                markers,
-                [
-                    format!("keystroke({hotkey}) = keyboardBroadcast(off,sb-{local});{released}"),
-                    format!("keystroke({modifiers}) = ;{released}"),
-                ]
-            );
+            let mut expected = vec![
+                format!("keystroke({hotkey}) = keyboardBroadcast(off,sb-{local});{released}"),
+                format!("keystroke({modifiers}) = ;{released},gameMode(released)"),
+            ];
+            if modifiers != "control+alt" {
+                // For the Game Mode hotkey, which has other modifiers here.
+                expected.push(format!(
+                    "keystroke(control+alt) = ;{released},gameMode(released)"
+                ));
+            }
+            assert_eq!(markers, expected);
             // Replay key events the way the engine applies these rules: actions
             // before `;` on key-down, after it on key-up, logged only on change.
             let presses = |events: &[(&str, bool)]| {
@@ -1653,6 +1691,7 @@ mod tests {
                         .unwrap();
                     let (on_down, on_up) = actions.split_once(';').unwrap();
                     let next = if *down { on_down } else { on_up };
+                    let next = next.trim_end_matches(",gameMode(released)");
                     if !next.is_empty() && next != target {
                         target = next;
                         presses += usize::from(next.contains(&local));
@@ -1782,9 +1821,80 @@ mod tests {
         let (host, peer) = transfer_shortcuts("darwin");
         assert_eq!([sent("host"), sent("peer")], [host, peer]);
         assert_eq!(
-            [sent("lock-on"), sent("lock-off")],
-            [EDGE_LOCK_ON, EDGE_LOCK_OFF]
+            [sent("lock-on"), sent("lock-off"), sent("game-on")],
+            [EDGE_LOCK_ON, EDGE_LOCK_OFF, GAME_MODE_ON]
         );
+    }
+    #[test]
+    fn game_mode_rules_exist_only_for_the_bundled_engine_of_a_mac_provider() {
+        let ids = [uuid::Uuid::new_v4(), uuid::Uuid::new_v4()].map(|id| id.to_string());
+        let rules = |c: &Config, platform: &str| {
+            let edges = ProviderEdges::default();
+            server_config_for_platform(c, &ids[0], &ids[1], false, edges, platform)
+                .unwrap()
+                .lines()
+                .filter(|line| line.contains("gameMode"))
+                .map(|line| line.trim().to_owned())
+                .collect::<Vec<_>>()
+        };
+        for shortcut in crate::model::GAME_SHORTCUTS {
+            let c = Config {
+                role: "host".into(),
+                game_shortcut: shortcut.into(),
+                ..Config::default()
+            };
+            let key = shortcut.rsplit('+').next().unwrap();
+            let shift = if shortcut.contains("shift") {
+                "shift+"
+            } else {
+                ""
+            };
+            let key = if key.len() == 1 {
+                key.to_lowercase()
+            } else {
+                key.into()
+            };
+            let found = rules(&c, "darwin");
+            // Option is bound as super, like every other hotkey here.
+            let press = format!(
+                "keystroke(control+super+{shift}{key}) = gameMode(pressed);gameMode(released)"
+            );
+            assert!(found.contains(&press), "{found:?}");
+            assert!(found.contains(&"keystroke(control+shift+F20) = gameMode(on)".into()));
+            // Releasing the modifiers first ends the press as well.
+            let modifiers = shortcut.rsplit_once('+').unwrap().0;
+            let release = format!("keystroke({modifiers}) = ;");
+            let releases: Vec<_> = found.iter().filter(|r| r.starts_with(&release)).collect();
+            assert_eq!(releases.len(), 1, "one rule per hotkey: {found:?}");
+            assert!(releases[0].ends_with(",gameMode(released)"));
+
+            assert!(rules(&c, "win32").is_empty());
+            let client = Config {
+                role: "client".into(),
+                ..c.clone()
+            };
+            assert!(rules(&client, "darwin").is_empty());
+            // An original engine would reject the whole configuration.
+            let external = Config {
+                deskflow_path: "/opt/deskflow-core".into(),
+                ..c
+            };
+            assert!(rules(&external, "darwin").is_empty());
+        }
+    }
+    #[test]
+    fn game_mode_lines_leave_the_engine_output_and_only_the_hotkey_is_a_press() {
+        let line = |message: &str| format!("[2026-12-23T00:00:00] INFO: {message}");
+        for (message, press) in [
+            ("ddc game mode on", false),
+            ("ddc game mode off", false),
+            ("ddc game mode hotkey pressed", true),
+        ] {
+            let line = line(message);
+            assert_eq!(is_game_mode_press(&line), press, "{message}");
+            assert!(matches!(output_event(line), Some(Event::Output(_))));
+        }
+        assert!(!is_game_mode_press("ddc game mode hotkey pressed"));
     }
     #[test]
     fn the_emergency_return_moves_input_to_the_provider_and_leaves_the_edge_lock_alone() {

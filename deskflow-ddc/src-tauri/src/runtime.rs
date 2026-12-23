@@ -113,6 +113,8 @@ pub struct Snapshot {
     pub engine: String,
     /// The lock as the engine applies it; the saved choice while no engine runs.
     pub edge_locked: bool,
+    /// Whether the engine confirmed Game Mode, which locks the edges as well.
+    pub game_mode: bool,
     pub engine_source: String,
     pub windows_service: crate::windows_service::Status,
     pub peer: Option<Peer>,
@@ -170,6 +172,7 @@ impl Snapshot {
             connected: false,
             engine: "stopped".into(),
             edge_locked: store.value.edge_locked,
+            game_mode: false,
             engine_source: "bundled".into(),
             windows_service: crate::windows_service::Status::default(),
             peer: None,

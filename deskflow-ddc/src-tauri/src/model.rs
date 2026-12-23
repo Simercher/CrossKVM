@@ -83,6 +83,9 @@ pub struct Config {
     /// Locks or unlocks switching at the screen edge. Used by the provider only.
     #[serde(default = "default_lock_shortcut")]
     pub lock_shortcut: String,
+    /// Turns Game Mode on or off. Used by a Mac provider only.
+    #[serde(default = "default_game_shortcut")]
+    pub game_shortcut: String,
     #[serde(default)]
     pub modifier_mapping: ModifierMapping,
     #[serde(default)]
@@ -104,6 +107,27 @@ fn default_switch_delay_ms() -> u16 {
 }
 fn default_lock_shortcut() -> String {
     "control+alt+L".into()
+}
+/// Every hotkey that can be chosen for Game Mode; the first one is the default.
+pub(crate) const GAME_SHORTCUTS: [&str; 6] = [
+    "control+alt+G",
+    "control+alt+shift+G",
+    "control+alt+F8",
+    "control+alt+F9",
+    "control+alt+F10",
+    "control+alt+F11",
+];
+fn default_game_shortcut() -> String {
+    GAME_SHORTCUTS[0].into()
+}
+/// Another Game Mode hotkey for saved settings that use one key for both
+/// features. The edge lock keeps its key, because it was there first.
+pub(crate) fn free_game_shortcut(lock: Option<&str>, game: Option<&str>) -> Option<&'static str> {
+    let game = game.unwrap_or(GAME_SHORTCUTS[0]);
+    if lock != Some(game) {
+        return None;
+    }
+    GAME_SHORTCUTS.into_iter().find(|key| *key != game)
 }
 /// Older settings and v0.5.0 peers may still contain `keep`, which became `follow`.
 fn cross_screen_video<'de, D: serde::Deserializer<'de>>(value: D) -> Result<String, D::Error> {
@@ -141,6 +165,7 @@ impl Default for Config {
             local_input: None,
             peer_input: None,
             lock_shortcut: default_lock_shortcut(),
+            game_shortcut: default_game_shortcut(),
             modifier_mapping: ModifierMapping::Original,
             windows_secure_input: false,
             clipboard: true,
@@ -162,6 +187,15 @@ impl Config {
     /// Only the provider of a full sharing session has edges to lock.
     fn uses_edge_lock(&self) -> bool {
         self.role == "host" && self.mode == OperationMode::Sharing
+    }
+    /// Whether this computer offers Game Mode: only a Mac provider does.
+    pub(crate) fn offers_game_mode(&self) -> bool {
+        self.uses_edge_lock() && platform() == "darwin"
+    }
+    /// Only the bundled engine understands the Game Mode command. An external one
+    /// would reject its whole configuration.
+    pub(crate) fn engine_has_game_mode(&self) -> bool {
+        self.deskflow_path.is_empty()
     }
     pub fn validate(&self) -> Result<()> {
         ensure!(clean(&self.output_id, 128), "显示输出标识无效");
@@ -224,6 +258,14 @@ impl Config {
                 "边界锁定快捷键与锁定 Windows 接收端的快捷键相同，请选择其他组合"
             );
         }
+        ensure!(
+            GAME_SHORTCUTS.contains(&self.game_shortcut.as_str()),
+            "游戏模式快捷键无效"
+        );
+        ensure!(
+            !self.offers_game_mode() || self.lock_shortcut != self.game_shortcut,
+            "游戏模式和边界锁定的快捷键不能相同"
+        );
         ensure!(
             ["off", "left", "right", "top", "bottom"].contains(&self.layout_side.as_str()),
             "布局无效"
@@ -461,6 +503,39 @@ mod tests {
             };
             assert!(c.validate().is_ok(), "{unused}");
         }
+    }
+    #[test]
+    fn game_mode_shortcut_defaults_for_old_profiles_and_never_equals_the_edge_lock_one() {
+        let mut value = serde_json::to_value(Config::default()).unwrap();
+        value.as_object_mut().unwrap().remove("gameShortcut");
+        let old: Config = serde_json::from_value(value).unwrap();
+        assert_eq!(old.game_shortcut, "control+alt+G");
+        let error = |role: &str, lock: &str, game: &str| {
+            Config {
+                role: role.into(),
+                lock_shortcut: lock.into(),
+                game_shortcut: game.into(),
+                ..Config::default()
+            }
+            .validate()
+            .err()
+            .map(|e| e.to_string())
+        };
+        for game in GAME_SHORTCUTS {
+            assert_eq!(error("host", "control+alt+L", game), None, "{game}");
+        }
+        for invalid in ["", "control+alt+L", "control+alt+F12", "control+alt+G\nx"] {
+            assert_eq!(
+                error("host", "control+alt+K", invalid).as_deref(),
+                Some("游戏模式快捷键无效"),
+                "{invalid}"
+            );
+        }
+        let same = |role| error(role, "control+alt+F9", "control+alt+F9");
+        // Only a Mac that provides the input uses both.
+        let expected = (platform() == "darwin").then_some("游戏模式和边界锁定的快捷键不能相同");
+        assert_eq!(same("host").as_deref(), expected);
+        assert_eq!(same("client"), None);
     }
     /// What v0.5.0 requires of an identity: it has no default for these fields,
     /// and it checks the two values below.

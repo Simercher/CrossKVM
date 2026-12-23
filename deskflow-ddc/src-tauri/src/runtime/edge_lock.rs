@@ -3,6 +3,9 @@
 
 use super::*;
 
+mod game_mode;
+use game_mode::GameMode;
+
 const CONFIRM_TIMEOUT: Duration = Duration::from_millis(700);
 const COMMAND_ATTEMPTS: usize = 2;
 /// How late the second report of one hotkey press may still arrive.
@@ -20,6 +23,8 @@ enum EngineEvent {
     /// The engine's server began with this state from its launch settings, at
     /// launch or when it is created again in the same process after a sleep.
     Started(bool),
+    /// Logged just before the lock change that belongs to it, if there is one.
+    GameMode(bool),
 }
 
 fn parse_event(line: &str) -> Option<EngineEvent> {
@@ -34,6 +39,8 @@ fn parse_event(line: &str) -> Option<EngineEvent> {
         // An unlocked start logs nothing itself. This line precedes the new
         // server, whose own line follows if it starts locked.
         "resume" => Some(EngineEvent::Started(false)),
+        "ddc game mode on" => Some(EngineEvent::GameMode(true)),
+        "ddc game mode off" => Some(EngineEvent::GameMode(false)),
         _ => None,
     }
 }
@@ -42,6 +49,22 @@ fn parse_event(line: &str) -> Option<EngineEvent> {
 pub(crate) struct EdgeLockNotice {
     sequence: u64,
     pub locked: bool,
+    /// Set when Game Mode changed, which is the news instead of the lock.
+    pub game_mode: Option<bool>,
+}
+
+/// What a running engine is asked for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Command {
+    /// An explicit lock state, without Game Mode.
+    Lock(bool),
+    /// Game Mode, which includes the lock.
+    GameMode,
+}
+impl Command {
+    fn locks(self) -> bool {
+        self != Self::Lock(false)
+    }
 }
 
 /// What is known about the lock inside the current engine. Anything other than
@@ -68,6 +91,7 @@ pub(crate) struct EdgeLock {
     changes: Mutex<()>,
     /// Written only while `inner` is locked.
     engine: watch::Sender<EngineLock>,
+    game: GameMode,
     /// Recent presses that only one source has reported, all from that source.
     presses: std::sync::Mutex<Vec<(HotkeySource, std::time::Instant)>>,
     notices: watch::Sender<EdgeLockNotice>,
@@ -78,6 +102,7 @@ impl Default for EdgeLock {
         Self {
             changes: Mutex::new(()),
             engine: watch::channel(EngineLock::Known(false)).0,
+            game: GameMode::default(),
             presses: std::sync::Mutex::default(),
             notices: watch::channel(EdgeLockNotice::default()).0,
             announced_session: AtomicU64::new(0),
@@ -89,7 +114,21 @@ impl EdgeLock {
         self.notices.send_modify(|notice| {
             notice.sequence += 1;
             notice.locked = locked;
+            notice.game_mode = None;
         });
+    }
+
+    fn notify_game_mode(&self, on: bool) {
+        self.notices.send_modify(|notice| {
+            notice.sequence += 1;
+            notice.game_mode = Some(on);
+        });
+    }
+
+    /// Whether the engine confirmed exactly this state.
+    fn confirmed(&self, state: EngineLock, command: Command) -> bool {
+        state == EngineLock::Known(command.locks())
+            && self.game.in_engine() == (command == Command::GameMode)
     }
 
     /// While the engine starts, macOS may report one press both to it and to the
@@ -169,8 +208,12 @@ impl Runtime {
 
     /// The caller holds `changes`.
     async fn change_edge_lock(&self, locked: bool) -> Result<()> {
+        if locked && self.edge_lock.game.wanted() {
+            // Game Mode holds the lock already; an unlock is what ends it.
+            return Ok(());
+        }
         if self.edge_lock_engine_ready().await {
-            if let Err(error) = self.command_edge_lock(locked).await {
+            if let Err(error) = self.command_engine(Command::Lock(locked)).await {
                 // Without its engine the saved choice applies at the next start.
                 if self.edge_lock_engine_ready().await {
                     self.show_unchanged_edge_lock().await;
@@ -188,6 +231,9 @@ impl Runtime {
             }
             unsettled
         });
+        if self.edge_lock.game.wanted() {
+            self.show_game_mode_ended(&mut i.state, locked);
+        }
         self.show_edge_lock(&mut i.state, locked);
         Ok(())
     }
@@ -200,26 +246,29 @@ impl Runtime {
     /// The caller holds `changes`. The engine logs only real changes, so its rule
     /// for each command first sets the opposite state (see server_config). Every
     /// command that arrives is therefore confirmed, also when it is repeated.
-    async fn command_edge_lock(&self, locked: bool) -> Result<()> {
+    async fn command_engine(&self, command: Command) -> Result<()> {
+        let changing = EngineLock::Changing(command.locks());
         let mut engine = self.edge_lock.engine.subscribe();
         for _ in 0..COMMAND_ATTEMPTS {
             let before = {
                 let _inner = self.inner.lock().await;
                 let before = *engine.borrow_and_update();
-                if before == EngineLock::Known(locked) {
+                if self.edge_lock.confirmed(before, command) {
                     return Ok(());
                 }
-                self.edge_lock
-                    .engine
-                    .send_replace(EngineLock::Changing(locked));
+                self.edge_lock.engine.send_replace(changing);
                 before
             };
-            if let Err(error) = self.platform.inject_edge_lock(locked).await {
+            let sent = match command {
+                Command::Lock(locked) => self.platform.inject_edge_lock(locked).await,
+                Command::GameMode => self.platform.inject_game_mode().await,
+            };
+            if let Err(error) = sent {
                 // The helper fails before it sends anything, unless it hangs.
                 if !error.is::<tokio::time::error::Elapsed>() {
                     let _inner = self.inner.lock().await;
                     self.edge_lock.engine.send_if_modified(|state| {
-                        let unchanged = *state == EngineLock::Changing(locked);
+                        let unchanged = *state == changing;
                         if unchanged {
                             *state = before;
                         }
@@ -230,11 +279,16 @@ impl Runtime {
             }
             let confirmed = tokio::time::timeout(
                 CONFIRM_TIMEOUT,
-                engine.wait_for(|state| *state == EngineLock::Known(locked)),
+                engine.wait_for(|state| self.edge_lock.confirmed(*state, command)),
             );
             if confirmed.await.is_ok_and(|state| state.is_ok()) {
                 return Ok(());
             }
+        }
+        if command == Command::GameMode || self.edge_lock.game.in_engine() {
+            bail!(
+                "键鼠引擎没有确认游戏模式的更改，边界可能仍被锁定；请重试，若仍失败请重新开始共享"
+            )
         }
         bail!("键鼠引擎没有确认边界锁定的更改，边界可能仍被锁定；请重试，若仍失败请重新开始共享")
     }
@@ -276,7 +330,14 @@ impl Runtime {
     /// The state for a new engine, which also becomes the shown state.
     pub(super) async fn edge_lock_for_launch(&self) -> bool {
         let mut i = self.inner.lock().await;
-        let locked = i.store.value.edge_locked;
+        // reconcile_edge_lock gives Game Mode back to an engine that was
+        // restarted on purpose; until then its lock must hold.
+        self.edge_lock.game.engine_restarted();
+        let locked = i.store.value.edge_locked || self.edge_lock.game.wanted();
+        if self.edge_lock.game.wanted() {
+            // Still "ready" from the old engine, which would send it to nobody.
+            i.state.engine = "starting".into();
+        }
         i.state.edge_locked = locked;
         self.edge_lock
             .engine
@@ -291,7 +352,12 @@ impl Runtime {
         let locked = match event {
             EngineEvent::Changed(locked) | EngineEvent::Started(locked) => locked,
             EngineEvent::ScrollLock => true,
+            EngineEvent::GameMode(on) => return self.observe_game_mode(on).await,
         };
+        if event == EngineEvent::Changed(false) && self.edge_lock.game.in_engine() {
+            // The engine has no Game Mode without the lock; its line was lost.
+            self.observe_game_mode(false).await;
+        }
         let saved = {
             let mut i = self.inner.lock().await;
             // The first half of a command (see command_edge_lock) is no news.
@@ -306,7 +372,12 @@ impl Runtime {
             match event {
                 EngineEvent::Changed(_) => {
                     self.show_edge_lock(&mut i.state, locked);
-                    i.remember_edge_lock(locked)
+                    if self.edge_lock.game.in_engine() {
+                        // Game Mode's own lock is not the user's choice.
+                        Ok(())
+                    } else {
+                        i.remember_edge_lock(locked)
+                    }
                 }
                 // Not the user's choice: keep the remembered one, and leave the
                 // notice to the connection announcement.
@@ -319,10 +390,17 @@ impl Runtime {
                 // Publishing lets reconcile_edge_lock restore that choice, or
                 // show the engine's state if it cannot.
                 EngineEvent::Started(_) => {
-                    i.state.edge_locked = i.store.value.edge_locked;
+                    self.edge_lock.game.engine_restarted();
+                    let saved = i.store.value.edge_locked;
+                    if event == EngineEvent::Started(false) {
+                        // After a sleep the input is back on this computer.
+                        self.show_game_mode_ended(&mut i.state, saved);
+                    }
+                    i.state.edge_locked = saved || self.edge_lock.game.wanted();
                     self.publish();
                     Ok(())
                 }
+                EngineEvent::GameMode(_) => Ok(()),
             }
         };
         self.trace(
@@ -344,6 +422,7 @@ impl Runtime {
             let mut i = self.inner.lock().await;
             let running = matches!(i.state.engine.as_str(), "starting" | "ready");
             if !running || i.state.config.role != "host" {
+                self.forget_game_mode(&mut i);
                 if i.state.edge_locked != i.store.value.edge_locked {
                     i.state.edge_locked = i.store.value.edge_locked;
                     self.publish();
@@ -356,12 +435,24 @@ impl Runtime {
                 *self.edge_lock.engine.borrow(),
             )
         };
-        if actual != EngineLock::Unconfirmed && actual != EngineLock::Known(wanted) {
-            if let Err(error) = self.command_edge_lock(wanted).await {
+        let game_mode = self.edge_lock.game.wanted();
+        let command = if game_mode {
+            Command::GameMode
+        } else {
+            Command::Lock(wanted)
+        };
+        // Only a connected engine gets Game Mode, as when the user turns it on.
+        let settled = self.edge_lock.confirmed(actual, command) || game_mode && !ready;
+        if actual != EngineLock::Unconfirmed && !settled {
+            if let Err(error) = self.command_engine(command).await {
                 if !ready {
                     return;
                 }
-                self.show_unchanged_edge_lock().await;
+                if game_mode {
+                    self.abandon_game_mode().await;
+                } else {
+                    self.show_unchanged_edge_lock().await;
+                }
                 self.log("error", &format!("{error:#}")).await;
             }
         }
@@ -580,14 +671,17 @@ mod tests {
     }
 
     /// Feeds engine output through the same task as a real engine.
-    async fn engine_events(rt: &Arc<Runtime>) -> (Session, mpsc::Sender<engine::Event>) {
+    pub(super) async fn engine_events(rt: &Arc<Runtime>) -> (Session, mpsc::Sender<engine::Event>) {
         let (remote, _) = attach_with_requests(rt).await;
         let link = rt.link.lock().await.clone().unwrap();
         let (events, received) = mpsc::channel(8);
+        // A session whose transitions nobody takes is closed.
+        let (transitions, mut taken) = mpsc::channel(8);
+        tokio::spawn(async move { while taken.recv().await.is_some() {} });
         rt.watch_engine_events(
             &link,
             received,
-            mpsc::channel(8).0,
+            transitions,
             CancellationToken::new(),
             engine_session::EngineSide {
                 peer_fingerprint: String::new(),

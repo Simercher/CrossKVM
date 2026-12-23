@@ -27,6 +27,7 @@ mod edge_lock;
 mod file_drop;
 mod file_send;
 mod files;
+mod game_mode;
 mod startup;
 
 #[derive(Default)]
@@ -95,6 +96,9 @@ pub enum Action {
     },
     SetEdgeLock {
         locked: bool,
+    },
+    SetGameMode {
+        enabled: bool,
     },
     ConfirmDisplaySource {
         target: String,
@@ -182,6 +186,9 @@ async fn act(
     if let Action::SetEdgeLock { locked } = action {
         return edge_lock::set(&runtime, locked).await;
     }
+    if let Action::SetGameMode { enabled } = action {
+        return game_mode::set(&runtime, enabled).await;
+    }
     if matches!(action, Action::Stop {}) {
         runtime.interrupt_switch_wait();
     }
@@ -264,6 +271,7 @@ async fn dispatch(app: &tauri::AppHandle, runtime: &Arc<Runtime>, action: Action
         Action::Scan {} => runtime.scan().await,
         Action::ScanDisplays { method } => runtime.scan_displays(method).await,
         Action::SetEdgeLock { locked } => runtime.set_edge_lock(locked).await,
+        Action::SetGameMode { enabled } => runtime.set_game_mode(enabled).await,
         Action::EmergencyStop {} => anyhow::bail!("紧急恢复必须走独立操作通道"),
         Action::Stop {} => runtime.stop().await,
         Action::Discover {} => runtime.discover().await,
@@ -432,6 +440,7 @@ struct TrayControls {
     restore_local_output: MenuItem<tauri::Wry>,
     lock: MenuItem<tauri::Wry>,
     edge_lock: CheckMenuItem<tauri::Wry>,
+    game_mode: Option<game_mode::Item>,
     quit: MenuItem<tauri::Wry>,
     busy: Arc<AtomicBool>,
 }
@@ -458,6 +467,9 @@ impl TrayControls {
         let _ = self.edge_lock.set_text(edge_lock::label());
         let _ = self.edge_lock.set_checked(state.edges_locked());
         let _ = self.edge_lock.set_enabled(state.controls_edge_lock());
+        if let Some(item) = &self.game_mode {
+            game_mode::sync(item, state);
+        }
         let _ = self.quit.set_text(pick("退出", "Quit"));
         let _ = self
             .confirm_source
@@ -549,6 +561,7 @@ fn handle_menu(app: &tauri::AppHandle, id: &str) {
             });
         }
         "edge-lock" => edge_lock::toggle_from_tray(app),
+        "game-mode" => game_mode::toggle_from_tray(app),
         "quit" => quit(app),
         _ => {
             let Some(action) = tray_action(id) else {
@@ -775,6 +788,7 @@ pub fn run() {
                 restore_local_output: MenuItem::with_id(app, "restore-local-output", "恢复本机显示输出", false, None::<&str>)?,
                 lock: MenuItem::with_id(app, "lock-peer", "锁定 Windows 接收端", false, None::<&str>)?,
                 edge_lock: CheckMenuItem::with_id(app, "edge-lock", "边界锁定", false, false, None::<&str>)?,
+                game_mode: game_mode::item(app)?,
                 quit: quit_item.clone(),
                 busy: Arc::new(AtomicBool::new(false)),
             };
@@ -794,6 +808,10 @@ pub fn run() {
                 &PredefinedMenuItem::separator(app)?,
                 &quit_item,
             ])?;
+            if let Some(item) = &controls.game_mode {
+                // Below the edge lock, which it includes.
+                menu.insert(item, 7)?;
+            }
             if let Some(ref send_files_item) = send_files_item {
                 menu.insert(send_files_item, 1)?;
             }
