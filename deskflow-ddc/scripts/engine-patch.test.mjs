@@ -399,28 +399,45 @@ int main() {
   })
 })
 
-test('game mode sends motion as deltas only while it is on and never outlives the lock', () => {
-  patchedFixture(({ dir, source }) => {
-    const server = readFileSync(join(source, 'src/lib/server/Server.cpp'), 'utf8')
-    const filter = readFileSync(join(source, 'src/lib/server/InputFilter.cpp'), 'utf8')
-    const handler = cppMethod(server, 'void Server::handleLockCursorToComputerEvent(')
-    const stop = cppMethod(server, 'void Server::stopRelativeMoves()')
-    const options = cppMethod(server, 'void Server::processOptions()')
-    const move = cppMethod(server, 'void Server::onMouseMoveSecondary(')
-    // Everything after this point is the unchanged absolute path.
-    const relative = `${move.slice(0, move.indexOf('  // save old position'))} ++absolute; }`
-    const perform = cppMethod(filter, 'void InputFilter::LockCursorToComputerAction::perform(')
-    const states = (file, name) =>
-      readFileSync(join(source, `src/lib/server/${file}.h`), 'utf8').match(
-        new RegExp(`enum ${name}\\s*\\{[^}]*kDdcGameOn[^}]*\\};`),
-      )[0]
-    const harness = `
+// Compile the patched Game Mode methods against a fixture with a fake clock and
+// fake timers, then run `main` against them.
+function runGameHarness({ dir, source }, main) {
+  const server = readFileSync(join(source, 'src/lib/server/Server.cpp'), 'utf8')
+  const filter = readFileSync(join(source, 'src/lib/server/InputFilter.cpp'), 'utf8')
+  const handler = cppMethod(server, 'void Server::handleLockCursorToComputerEvent(')
+  const stop = cppMethod(server, 'void Server::stopRelativeMoves()')
+  const options = cppMethod(server, 'void Server::processOptions()')
+  const move = cppMethod(server, 'void Server::onMouseMoveSecondary(')
+  // Everything after this point is the unchanged absolute path.
+  const relative = `${move.slice(0, move.indexOf('  // save old position'))} ++absolute; }`
+  // The destructor's own lines for merged motion, between these two statements.
+  const destructor = cppMethod(server, 'Server::~Server()')
+  const drop = destructor.slice(
+    destructor.indexOf('stopSwitch();') + 'stopSwitch();'.length,
+    destructor.indexOf('  try {'),
+  )
+  const perform = cppMethod(filter, 'void InputFilter::LockCursorToComputerAction::perform(')
+  const merge = [
+    'void Server::addDdcGameMotion(',
+    'void Server::flushDdcGameMotion(',
+    'void Server::onMouseDown(',
+  ].map((signature) => cppMethod(server, signature))
+  const states = (file, name) =>
+    readFileSync(join(source, `src/lib/server/${file}.h`), 'utf8').match(
+      new RegExp(`enum ${name}\\s*\\{[^}]*kDdcGameOn[^}]*\\};`),
+    )[0]
+  const harness = `
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
+static int64_t testNow=1000000000;
+#define DDC_MOTION_NOW() testNow
+#include "server/DdcGameMotion.h"
+constexpr int64_t ms=1000000;
 using Lines=std::vector<std::string>;
 static Lines lines;
 template <class... A> void record(const char *format, A... args) {
@@ -429,15 +446,17 @@ void record(const char *text) { lines.push_back(text); }
 #define LOG_INFO(...) record(__VA_ARGS__)
 #define LOG_VERBOSE(...) ((void)0)
 #define LOG_ERR(...) ((void)0)
-enum class EventTypes { ServerLockCursorToComputer };
+enum class EventTypes { ServerLockCursorToComputer, Timer };
 struct Event { void *data; enum class EventFlags { DeliverImmediately };
   explicit Event(void *d) : data(d) {}
   Event(EventTypes, void *, void *d, EventFlags) : data(d) {}
   void *getData() const { return data; } void *getTarget() const { return nullptr; } };
 struct BaseClientProxy { int moves=0, deltas=0, x=0, y=0, dx=0, dy=0;
   void getShape(int32_t &ax, int32_t &ay, int32_t &aw, int32_t &ah) const { ax=100; ay=0; aw=800; ah=600; }
-  void mouseMove(int32_t nx, int32_t ny) { ++moves; x=nx; y=ny; }
-  void mouseRelativeMove(int32_t rx, int32_t ry) { ++deltas; dx=rx; dy=ry; }
+  void mouseMove(int32_t nx, int32_t ny) { ++moves; x=nx; y=ny; order+='w'; }
+  std::string order;
+  void mouseRelativeMove(int32_t rx, int32_t ry) { ++deltas; dx=rx; dy=ry; order+='m'; }
+  void mouseDown(int) { order+='d'; }
   void reconfigure(uint32_t) {} };
 using OptionID=uint32_t; using OptionValue=int32_t;
 enum : uint32_t { kOptionComputerSwitchDelay, kOptionComputerSwitchTwoTap, kOptionRelativeMouseMoves,
@@ -446,7 +465,19 @@ enum : uint32_t { kOptionComputerSwitchDelay, kOptionComputerSwitchTwoTap, kOpti
 struct Config { using ScreenOptions=std::map<uint32_t,int32_t>; ScreenOptions all;
   const ScreenOptions *getOptions(const std::string &) const { return &all; } };
 struct Settings { static int networkProtocol() { return 0; } };
+struct EventQueueTimer { double seconds; };
+struct Timers { int alive=0; double seconds=0; std::function<void(const Event &)> handler;
+  EventQueueTimer *newOneShotTimer(double s, void *) { ++alive; seconds=s; return new EventQueueTimer{s}; }
+  void deleteTimer(EventQueueTimer *t) { --alive; delete t; }
+  template <class F> void addHandler(EventTypes, void *, F f) { handler=f; }
+  void removeHandler(EventTypes, void *) { handler=nullptr; }
+  void fire() { auto h=handler; assert(h); h(Event(nullptr)); } };
+using ButtonID=int;
 struct Server {
+  Timers timers, *m_events=&timers; DdcGameMotion m_ddcMotion;
+  EventQueueTimer *m_ddcMotionTimer=nullptr;
+  void addDdcGameMotion(int32_t, int32_t); void flushDdcGameMotion(); void onMouseDown(ButtonID);
+  void dropDdcMotion();
   struct LockCursorToComputerInfo { ${states('Server', 'State')}
     State m_state; explicit LockCursorToComputerInfo(State s) : m_state(s) {} };
   BaseClientProxy *m_active, *m_primaryClient; Config *m_config;
@@ -470,8 +501,32 @@ ${handler}
 ${stop}
 ${options}
 ${relative}
+${merge.join('\n')}
 ${perform}
+void Server::dropDdcMotion() { using enum EventTypes; ${drop} }
 using A=InputFilter::LockCursorToComputerAction;
+${main}
+`
+  writeFileSync(join(dir, 'game.cpp'), harness)
+  execFileSync('clang++', [
+    '-std=c++20',
+    '-Wall',
+    '-Wextra',
+    '-Werror',
+    '-I',
+    join(source, 'src/lib'),
+    join(dir, 'game.cpp'),
+    '-o',
+    join(dir, 'game'),
+  ])
+  execFileSync(join(dir, 'game'))
+}
+
+test('game mode sends motion as deltas only while it is on and never outlives the lock', () => {
+  patchedFixture(({ dir, source }) => {
+    runGameHarness(
+      { dir, source },
+      `
 int main() {
   BaseClientProxy mac, peer; Config config; config.all[kOptionRelativeMouseMoves]=0;
   Server server(&peer, &mac, &config); Queue queue{&server};
@@ -487,6 +542,7 @@ int main() {
   assert(peer.deltas==1 && peer.dx==-5 && peer.dy==9 && server.absolute==1);
   // A layout reload applies the option, which stays off, and keeps game mode.
   server.processOptions(); assert(server.m_ddcGameMode && server.m_lockedToComputer && peer.moves==0);
+  testNow+=8*ms;
   server.onMouseMoveSecondary(1,1); assert(peer.deltas==2);
   // The hotkey only reports, once however long it is held.
   assert(act(A::kDdcGamePressed)==pressed); assert(act(A::kDdcGamePressed).empty());
@@ -502,20 +558,74 @@ int main() {
   server.onMouseMoveSecondary(1,1); assert(mac.deltas==0);
   assert(act(A::kOff)==gameOff); assert(mac.moves==0);
 }
-`
-    writeFileSync(join(dir, 'game.cpp'), harness)
-    execFileSync('clang++', [
-      '-std=c++20',
-      '-Wall',
-      '-Wextra',
-      '-Werror',
-      join(dir, 'game.cpp'),
-      '-o',
-      join(dir, 'game'),
-    ])
-    execFileSync(join(dir, 'game'))
+`,
+    )
     // The client is never told: it would restore an old position on entry.
+    const server = readFileSync(join(source, 'src/lib/server/Server.cpp'), 'utf8')
     assert.doesNotMatch(cppMethod(server, 'void Server::sendOptions('), /GameMode/)
+  })
+})
+
+test('game mode merges motion for 8 ms without losing or reordering any of it', () => {
+  patchedFixture(({ dir, source }) => {
+    runGameHarness(
+      { dir, source },
+      `
+int main() {
+  BaseClientProxy mac, peer, other; Config config; config.all[kOptionRelativeMouseMoves]=1;
+  Server server(&peer, &mac, &config); Queue queue{&server};
+  auto act=[&](A::Mode mode) { A{mode, &queue}.perform(Event(nullptr)); };
+  // Starts 1 ms after a send, so the motion is pending with a running timer.
+  auto hold=[&](int32_t dx) { server.onMouseMoveSecondary(1,0); testNow+=1*ms;
+    server.onMouseMoveSecondary(dx,0); assert(server.timers.alive==1); peer.order=""; };
+  // Relative moves and the lock without game mode send every motion at once.
+  server.processOptions(); act(A::kOn);
+  server.onMouseMoveSecondary(1,2); server.onMouseMoveSecondary(3,4);
+  assert(peer.deltas==2 && peer.dx==3 && peer.dy==4 && server.timers.alive==0);
+  // Within 8 ms motion is added up; the timer sends what is left.
+  act(A::kDdcGameOn); testNow+=20*ms; peer.deltas=0;
+  server.onMouseMoveSecondary(1,2); assert(peer.deltas==1 && server.timers.alive==0);
+  testNow+=3*ms; server.onMouseMoveSecondary(1,2); testNow+=1*ms; server.onMouseMoveSecondary(1,-5);
+  assert(peer.deltas==1 && server.timers.alive==1 && server.timers.seconds>0.0049 && server.timers.seconds<0.0051);
+  testNow+=4*ms; server.timers.fire();
+  assert(peer.deltas==2 && peer.dx==2 && peer.dy==-3 && server.timers.alive==0 && !server.timers.handler);
+  // A busy queue never runs timers: the next motion sends once 8 ms are over.
+  testNow+=2*ms; server.onMouseMoveSecondary(4,0); testNow+=6*ms; server.onMouseMoveSecondary(5,0);
+  assert(peer.deltas==3 && peer.dx==9 && server.timers.alive==0);
+  // A click comes after the motion made before it.
+  testNow+=20*ms; hold(7); server.onMouseDown(1);
+  assert(peer.order=="md" && peer.dx==7 && server.timers.alive==0 && !server.timers.handler);
+  // A warp from a layout reload that turns relative moves off comes after it too.
+  testNow+=20*ms; hold(8); config.all[kOptionRelativeMouseMoves]=0; server.processOptions();
+  assert(peer.order=="mw" && peer.dx==8 && server.timers.alive==0);
+  // So does the one that ends game mode, and later motion is positions again.
+  testNow+=20*ms; hold(6); act(A::kOff);
+  assert(peer.order=="mw" && peer.dx==6 && server.timers.alive==0);
+  // A client that goes away drops its pending motion, for good.
+  act(A::kDdcGameOn); testNow+=20*ms; hold(9); server.m_active=&mac;
+  testNow+=8*ms; server.timers.fire();
+  assert(peer.order=="" && mac.order=="" && server.timers.alive==0);
+  server.m_active=&other; testNow+=20*ms; server.onMouseMoveSecondary(2,0);
+  assert(other.order=="m" && other.dx==2);
+  // The destructor deletes a running timer and its handler without sending.
+  server.m_active=&peer; testNow+=20*ms; hold(3); server.dropDdcMotion();
+  assert(peer.order=="" && server.timers.alive==0 && !server.timers.handler);
+  assert(server.m_ddcMotionTimer==nullptr);
+}
+`,
+    )
+    // Keys, buttons, the wheel and switching screens send pending motion first.
+    const server = readFileSync(join(source, 'src/lib/server/Server.cpp'), 'utf8')
+    for (const input of [
+      'onKeyDown',
+      'onKeyUp',
+      'onKeyRepeat',
+      'onMouseDown',
+      'onMouseUp',
+      'onMouseWheel',
+      'switchComputer',
+    ])
+      assert.match(cppMethod(server, `void Server::${input}(`), /\{\n {2}flushDdcGameMotion\(\);/)
   })
 })
 

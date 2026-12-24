@@ -152,6 +152,7 @@ export function prepareWindowsCore({ root, cache, source, sourceRevision, target
     'resources/vendor/deskflow/primary-entry.h',
     'resources/vendor/deskflow/primary-route.h',
     'resources/vendor/deskflow/receiver-route.h',
+    'resources/vendor/deskflow/game-motion.h',
   ]
   const patchSha256 = createHash('sha256')
     .update(Buffer.concat(files.map((name) => readFileSync(join(root, name)))))

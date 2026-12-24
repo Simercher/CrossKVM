@@ -12,6 +12,7 @@ export function patchEngine(source, root) {
   for (const [file, target] of [
     ['primary-entry.h', 'DdcPrimaryEntry.h'],
     ['primary-route.h', 'DdcPrimaryRoute.h'],
+    ['game-motion.h', 'DdcGameMotion.h'],
   ])
     copyFileSync(
       join(root, 'resources/vendor/deskflow', file),
@@ -125,6 +126,7 @@ export function patchEngine(source, root) {
     'void OSXComputer::disable()\n{',
   )
   patchGameMode(edit)
+  patchGameMotion(edit)
   patchMacHotkeys(edit)
   patchMacReceiver(edit)
   patchWindowsPrimary(edit)
@@ -265,6 +267,113 @@ function patchGameMode(edit) {
 
   // enter new state
   if (newState != m_lockedToComputer) {`,
+  )
+}
+
+// Game Mode merges the motion of 8 ms into one message, so that the other
+// computer has less to process.
+function patchGameMotion(edit) {
+  const header = 'src/lib/server/Server.h'
+  const server = 'src/lib/server/Server.cpp'
+  edit(
+    header,
+    '#include "server/Config.h"',
+    '#include "server/Config.h"\n#include "server/DdcGameMotion.h"',
+  )
+  edit(
+    header,
+    '  void onMouseMoveSecondary(int32_t dx, int32_t dy);',
+    `  void onMouseMoveSecondary(int32_t dx, int32_t dy);
+  void addDdcGameMotion(int32_t dx, int32_t dy);
+  void flushDdcGameMotion();`,
+  )
+  edit(
+    header,
+    '  bool m_ddcGameKeyDown = false;',
+    `  bool m_ddcGameKeyDown = false;
+  DdcGameMotion m_ddcMotion;
+  EventQueueTimer *m_ddcMotionTimer = nullptr;`,
+  )
+  edit(
+    server,
+    '    m_active->mouseRelativeMove(dx, dy);\n    return;',
+    `    if (m_ddcGameMode)
+      addDdcGameMotion(dx, dy);
+    else
+      m_active->mouseRelativeMove(dx, dy);
+    return;`,
+  )
+  edit(
+    server,
+    'void Server::onMouseWheel(int32_t xDelta, int32_t yDelta)\n{',
+    `void Server::addDdcGameMotion(int32_t dx, int32_t dy)
+{
+  const int64_t now = DDC_MOTION_NOW();
+  m_ddcMotion.pending = true;
+  m_ddcMotion.dx += dx;
+  m_ddcMotion.dy += dy;
+
+  // Checked here too: timers only run once the event queue is empty, so a busy
+  // queue would hold the motion back.
+  const int64_t wait = m_ddcMotion.sentAt + DdcGameMotion::kWindow - now;
+  if (wait <= 0) {
+    flushDdcGameMotion();
+  } else if (m_ddcMotionTimer == nullptr) {
+    m_ddcMotionTimer = m_events->newOneShotTimer(static_cast<double>(wait) * 1e-9, nullptr);
+    m_events->addHandler(EventTypes::Timer, m_ddcMotionTimer, [this](const auto &) { flushDdcGameMotion(); });
+  }
+}
+
+void Server::flushDdcGameMotion()
+{
+  if (m_ddcMotionTimer != nullptr) {
+    m_events->removeHandler(EventTypes::Timer, m_ddcMotionTimer);
+    m_events->deleteTimer(m_ddcMotionTimer);
+    m_ddcMotionTimer = nullptr;
+  }
+
+  const DdcGameMotion motion = m_ddcMotion;
+  if (!motion.pending)
+    return;
+  m_ddcMotion = {0, 0, DDC_MOTION_NOW(), false};
+
+  // The client may have gone while the motion waited.
+  if (m_active == m_primaryClient)
+    return;
+  m_active->mouseRelativeMove(motion.dx, motion.dy);
+}
+
+void Server::onMouseWheel(int32_t xDelta, int32_t yDelta)
+{`,
+  )
+  // A warp to the centre must come after the motion made before it.
+  edit(
+    server,
+    'void Server::stopRelativeMoves()\n{',
+    'void Server::stopRelativeMoves()\n{\n  flushDdcGameMotion();',
+  )
+  // A key, click, wheel step or switch must not overtake earlier motion.
+  for (const signature of [
+    'void Server::onKeyDown(KeyID id, KeyModifierMask mask, KeyButton button, const std::string &lang, const char *computers)',
+    'void Server::onKeyUp(KeyID id, KeyModifierMask mask, KeyButton button, const char *computers)',
+    'void Server::onKeyRepeat(KeyID id, KeyModifierMask mask, int32_t count, KeyButton button, const std::string &lang)',
+    'void Server::onMouseWheel(int32_t xDelta, int32_t yDelta)',
+    'void Server::onMouseDown(ButtonID id)',
+    'void Server::onMouseUp(ButtonID id)',
+    'void Server::switchComputer(BaseClientProxy *dst, int32_t x, int32_t y, bool forScreensaver)',
+  ])
+    edit(server, `${signature}\n{`, `${signature}\n{\n  flushDdcGameMotion();`)
+  edit(
+    server,
+    '  m_events->removeHandler(Timer, this);\n  stopSwitch();',
+    `  m_events->removeHandler(Timer, this);
+  stopSwitch();
+  // Dropped, not sent: the clients are about to be disconnected.
+  if (m_ddcMotionTimer != nullptr) {
+    m_events->removeHandler(Timer, m_ddcMotionTimer);
+    m_events->deleteTimer(m_ddcMotionTimer);
+    m_ddcMotionTimer = nullptr;
+  }`,
   )
 }
 
