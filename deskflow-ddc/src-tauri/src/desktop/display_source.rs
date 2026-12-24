@@ -185,6 +185,23 @@ pub(super) fn close(app: &tauri::AppHandle) {
     }
 }
 
+/// Shows an open confirmation again in the new language.
+pub(super) fn refresh_locale(app: &tauri::AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let reminders = app.state::<Reminders>();
+        let _gate = reminders.gate.lock().await;
+        if reminders.state.lock().unwrap().active.is_none() {
+            return;
+        }
+        if let Err(error) = present(&app).await {
+            app.state::<Arc<Runtime>>()
+                .log("error", &format!("无法打开原生托盘确认：{error:#}"))
+                .await;
+        }
+    });
+}
+
 pub(super) fn start(app: tauri::AppHandle, runtime: Arc<Runtime>) {
     let _ = APP.set(app.clone());
     let mut updates = runtime.updates.subscribe();

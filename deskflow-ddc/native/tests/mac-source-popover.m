@@ -12,6 +12,17 @@ static void selected(uint64_t ticket, int choice) {
     lastChoice = choice;
 }
 
+static bool show(uint64_t ticket, const char *local, const char *peer, bool busy, bool error,
+                 const char *status, const char *later) {
+    DDCSourceTexts texts = {
+        .title = "Which computer is on the shared display?", .description = "Choose what you see.",
+        .local = local, .peer = peer, .localName = local, .peerName = peer,
+        .localAccessibility = local, .peerAccessibility = peer,
+        .status = status, .hint = "You will be asked again.", .later = later, .close = "Dismiss",
+    };
+    return ddc_source_popover_show((__bridge void *)testItem, ticket, &texts, busy, error, selected);
+}
+
 static void verifyPopover(void) {
     assert(sourceController.popover.behavior == NSPopoverBehaviorApplicationDefined);
     [sourceController.view layoutSubtreeIfNeeded];
@@ -27,9 +38,12 @@ static void verifyPopover(void) {
         assert(!view.hasAmbiguousLayout);
     }
 
-    assert(ddc_source_popover_show((__bridge void *)testItem, 7,
-        "MacBook Pro — 名称非常长的主控工作电脑", "DESKTOP-WINDOWS-名称非常长的接收电脑",
-        true, "模拟同步失败，请再次确认当前画面。", selected));
+    // The open popover follows a language change without being built again.
+    assert([sourceController.laterButton.title isEqualToString:@"Later"]);
+    assert(show(7, "MacBook Pro — 名称非常长的主控工作电脑", "DESKTOP-WINDOWS-名称非常长的接收电脑",
+        true, true, "模拟同步失败，请再次确认当前画面。", "稍後確認"));
+    assert([sourceController.laterButton.title isEqualToString:@"稍後確認"]);
+    assert([sourceController.closeButton.accessibilityLabel isEqualToString:@"Dismiss"]);
     assert(!sourceController.localButton.enabled && !sourceController.peerButton.enabled);
     assert(sourceController.localButton.toolTip.length > 20);
     assert([sourceController.statusLabel.stringValue containsString:@"模拟同步失败"]);
@@ -45,8 +59,7 @@ static void verifyPopover(void) {
     [sourceController dismiss:nil]; assert(lastTicket == 7 && lastChoice == 0);
     ddc_source_popover_hide(7);
     assert(!sourceController.popover.shown);
-    assert(ddc_source_popover_show((__bridge void *)testItem, 8,
-        "MacBook Pro", "Windows PC", false, NULL, selected));
+    assert(show(8, "MacBook Pro", "Windows PC", false, false, "Ready", "Later"));
     ddc_source_popover_hide(7);
     assert(sourceController.pending);
     ddc_source_popover_hide(8);
@@ -64,8 +77,7 @@ int main(void) {
         testItem = [NSStatusBar.systemStatusBar statusItemWithLength:NSVariableStatusItemLength];
         testItem.button.title = @"DDC Test";
         dispatch_async(dispatch_get_main_queue(), ^{
-            assert(ddc_source_popover_show((__bridge void *)testItem, 7,
-                "MacBook Pro", "Windows PC", false, NULL, selected));
+            assert(show(7, "MacBook Pro", "Windows PC", false, false, "Ready", "Later"));
             // AppKit positions a new popover on the next event turn.
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 300 * NSEC_PER_MSEC),
                 dispatch_get_main_queue(), ^{ verifyPopover(); });

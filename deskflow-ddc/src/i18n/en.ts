@@ -115,11 +115,8 @@ export const enMessages: Record<string, string> = {
   '后台服务检测已完成': 'Background service check completed',
   'Windows 已接受锁屏请求': 'Windows accepted the lock request',
   '未收到错误详情，请导出诊断日志。': 'No error details received. Please export diagnostic logs.',
-  '无法启用拖放，可点击选择文件：{error}':
-    'Drag-and-drop unavailable; click to choose files instead: {error}',
   '浏览器预览，发送文件请使用桌面 App': 'Browser preview — use the desktop app to send files',
   '正在读取连接状态…': 'Loading connection status…',
-  '无法读取发送面板状态：{error}': 'Unable to read send panel status: {error}',
   '未知的项目链接': 'Unknown project link',
   '自动选源兜底需要联网共享，画面仅由按钮或托盘菜单切换':
     'Auto-source fallback requires network sharing, with the display switched only by the buttons or the tray menu',
@@ -1046,4 +1043,51 @@ export const enMessages: Record<string, string> = {
   '已用于游戏模式': 'Used by Game Mode',
   '游戏模式和边界锁定的快捷键不能相同':
     'Game Mode and Edge Lock cannot use the same hotkey',
+
+  // Window texts
+  '设备': 'Device',
+  '键鼠或画面异常？': 'Keyboard, mouse or picture not behaving?',
+  '按 Ctrl + Alt + Esc 立即将键鼠退回提供端；画面未切换时可用显示器实体按键切回。':
+    'Press Ctrl + Alt + Esc to return the keyboard and mouse to the host at once. If the picture did not switch, use the physical buttons on the monitor.',
+  '项目原创代码以 MIT 许可证开放。键鼠共享基于 Deskflow，显示器控制得益于 m1ddc 与 MonitorControl，应用由 Tauri、Rust 与 React 构建。感谢这些开源项目和背后的贡献者。':
+    'The original code of this project is released under the MIT License. Keyboard and mouse sharing is based on Deskflow, monitor control builds on m1ddc and MonitorControl, and the app is made with Tauri, Rust and React. Thanks to these open-source projects and their contributors.',
+  '极佳': 'Excellent',
+  '良好': 'Good',
+  '一般': 'Fair',
+  '偏高': 'High',
+  '较差': 'Poor',
+  '不可选': 'Unavailable',
+  '已配置': 'Configured',
+  '显示器切换运行中，停用后可修改配置。':
+    'Display switching is on. Disable it to change these settings.',
+  '共享运行中，停止共享后可修改配置。':
+    'Sharing is running. Stop sharing to change these settings.',
+  '未发现可控制的显示器，请确认外接屏已开启 DDC/CI':
+    'No controllable display found. Make sure DDC/CI is enabled on the external display',
+  '标准方式使用 VCP 0x60；兼容方式使用 input-alt（VCP 0xF4、扩展寻址）。均需实际测试。':
+    'The standard method uses VCP 0x60; the compatible method uses input-alt (VCP 0xF4 with extended addressing). Test either one on your monitor.',
+  '当前采用：{protocol}': 'In use: {protocol}',
+  '内置屏、本机独立屏幕、镜像输出或未激活的显示器不能作为允许断开的共用输出。':
+    'A built-in display, this computer’s independent display, a mirrored output or an inactive display cannot be the shared output that may be disconnected.',
+  '先测试另一台输入，再测试切回本机，并分别确认画面。若黑屏或无法切回，请用显示器实体按键恢复。':
+    'Test the other input first, then test switching back, and check the picture each time. If the screen stays black or does not switch back, use the physical buttons on the monitor.',
+  '已复制': 'Copied',
+  '完整共享需要 X11；Wayland 可使用“仅切换显示器”。':
+    'Full sharing requires X11. On Wayland, use “Display Only”.',
+  '安装、更新和移除需要管理员授权。':
+    'Installing, updating and removing need administrator approval.',
+  '检测本应用的切换权限，返回应用时自动刷新。':
+    'Checks whether this app may switch; refreshes when you return to the app.',
+  '此设置由键鼠提供端管理。下方显示提供端的设置。':
+    'Managed by the host computer. Showing host settings below.',
+  '此设置由键鼠提供端管理。连接后自动显示提供端的设置。':
+    'Managed by the host computer. Host settings will appear once connected.',
+  '共享进行中，停止共享后可修改': 'Sharing is running; stop it to make changes',
+  '每台电脑分别选择自己的独立屏幕。请勿将共用显示器选作独立屏幕。':
+    'Each computer selects its own independent screen. Do not select the shared monitor.',
+  '请选择': 'Select',
+  '发生非 Error 类型的界面异常（未收集原始内容）':
+    'The window raised an exception that is not an Error (its content was not collected)',
+  '界面渲染出现异常：{error}': 'The window could not be rendered: {error}',
+  '：': ': ',
 }

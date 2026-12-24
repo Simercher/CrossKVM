@@ -1,5 +1,8 @@
 use super::*;
-use crate::runtime::{ClipboardNotice, ClipboardNoticeKind};
+use crate::{
+    i18n::{tr, tr_label},
+    runtime::{ClipboardNotice, ClipboardNoticeKind},
+};
 
 pub(super) fn start(app: tauri::AppHandle, runtime: Arc<Runtime>) {
     refresh_on_return_notice(app.clone(), runtime.clone());
@@ -91,74 +94,46 @@ pub(super) fn refresh_locale(app: &tauri::AppHandle, runtime: &Runtime) {
 
 #[cfg(any(windows, test))]
 fn format_hud_text(notice: &ClipboardNotice) -> String {
-    let short = shorten_label(&notice.label, 18);
-    if crate::i18n::is_en() {
-        return match notice.kind {
-            ClipboardNoticeKind::Syncing => match notice.percent {
-                Some(pct) if pct > 0 => format!("Syncing \"{short}\" {pct}%"),
-                _ => format!("Syncing \"{short}\"…"),
-            },
-            ClipboardNoticeKind::Ready => format!("\"{short}\" ready to paste"),
-            ClipboardNoticeKind::TooLarge => {
-                format!("\"{short}\" exceeds 100 MB; use File Send")
-            }
-            ClipboardNoticeKind::Failed => format!("Failed to sync \"{short}\""),
-        };
-    }
-    match notice.kind {
-        ClipboardNoticeKind::Syncing => match notice.percent {
-            Some(pct) if pct > 0 => format!("正在同步「{short}」{pct}%"),
-            _ => format!("正在同步「{short}」…"),
-        },
-        ClipboardNoticeKind::Ready => format!("「{short}」已就绪，可粘贴"),
-        ClipboardNoticeKind::TooLarge => format!("「{short}」超过 100 MB，请使用文件发送"),
-        ClipboardNoticeKind::Failed => format!("「{short}」同步失败"),
+    let short = shorten_label(&tr_label(&notice.label), 18);
+    match (&notice.kind, notice.percent) {
+        (ClipboardNoticeKind::Syncing, Some(pct)) if pct > 0 => {
+            tr(&format!("正在同步「{short}」{pct}%"))
+        }
+        (ClipboardNoticeKind::Syncing, _) => tr(&format!("正在同步「{short}」…")),
+        (ClipboardNoticeKind::Ready, _) => tr(&format!("「{short}」已就绪，可粘贴")),
+        (ClipboardNoticeKind::TooLarge, _) => {
+            tr(&format!("「{short}」超过 100 MB，请使用文件发送"))
+        }
+        (ClipboardNoticeKind::Failed, _) => tr(&format!("「{short}」同步失败")),
     }
 }
 
 pub(super) fn tooltip_suffix(runtime: &Runtime) -> Option<String> {
     let notice = runtime.clipboard.current_notice()?;
-    let short = shorten_label(&notice.label, 24);
-    if crate::i18n::is_en() {
-        return Some(match notice.kind {
-            ClipboardNoticeKind::Syncing => format!("Syncing clipboard file \"{short}\""),
-            ClipboardNoticeKind::Ready => "Clipboard file ready to paste".into(),
-            ClipboardNoticeKind::TooLarge => "Clipboard file exceeds 100 MB; use File Send".into(),
-            ClipboardNoticeKind::Failed => "Clipboard file sync failed".into(),
-        });
-    }
+    let short = shorten_label(&tr_label(&notice.label), 24);
     Some(match notice.kind {
-        ClipboardNoticeKind::Syncing => format!("正在同步剪贴板文件「{short}」"),
-        ClipboardNoticeKind::Ready => "剪贴板文件已就绪，可粘贴".into(),
-        ClipboardNoticeKind::TooLarge => "剪贴板文件超过 100 MB，请使用文件发送".into(),
-        ClipboardNoticeKind::Failed => "剪贴板文件同步失败".into(),
+        ClipboardNoticeKind::Syncing => tr(&format!("正在同步剪贴板文件「{short}」")),
+        ClipboardNoticeKind::Ready => tr("剪贴板文件已就绪，可粘贴"),
+        ClipboardNoticeKind::TooLarge => tr("剪贴板文件超过 100 MB，请使用文件发送"),
+        ClipboardNoticeKind::Failed => tr("剪贴板文件同步失败"),
     })
 }
 
+/// Starts with a space, which separates it from the icon.
 #[cfg(any(target_os = "macos", test))]
 fn tray_title(
     notice: Option<&ClipboardNotice>,
     returned: Option<crate::runtime::ReturnNotice>,
 ) -> Option<String> {
-    let Some(n) = notice else {
-        return returned.map(|returned| format!(" {}", returned.label()));
+    let text = match notice.map(|n| (&n.kind, n.percent)) {
+        None => returned?.label(),
+        Some((ClipboardNoticeKind::Syncing, Some(pct))) if pct > 0 => tr(&format!("同步中 {pct}%")),
+        Some((ClipboardNoticeKind::Syncing, _)) => tr("同步中…"),
+        Some((ClipboardNoticeKind::Ready, _)) => tr("可粘贴"),
+        Some((ClipboardNoticeKind::TooLarge, _)) => tr("超过100MB"),
+        Some((ClipboardNoticeKind::Failed, _)) => tr("同步失败"),
     };
-    let en = crate::i18n::is_en();
-    Some(match n.kind {
-        ClipboardNoticeKind::Syncing => match n.percent {
-            Some(pct) if pct > 0 => {
-                if en {
-                    format!(" Syncing {pct}%")
-                } else {
-                    format!(" 同步中 {pct}%")
-                }
-            }
-            _ => if en { " Syncing…" } else { " 同步中…" }.into(),
-        },
-        ClipboardNoticeKind::Ready => if en { " Ready" } else { " 可粘贴" }.into(),
-        ClipboardNoticeKind::TooLarge => if en { " >100MB" } else { " 超过100MB" }.into(),
-        ClipboardNoticeKind::Failed => if en { " Failed" } else { " 同步失败" }.into(),
-    })
+    Some(format!(" {text}"))
 }
 
 /// The text for the place shared by all notices. `None` leaves it alone: an edge

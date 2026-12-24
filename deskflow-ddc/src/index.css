@@ -98,6 +98,13 @@ body,
   -webkit-user-select: none;
 }
 
+/* Same stack with the fonts that hold the Taiwan glyph forms. */
+html:lang(zh-Hant) :is(body, #app, #root) {
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang TC', 'Segoe UI Variable Text',
+    'Microsoft JhengHei UI', sans-serif;
+}
+
 input,
 textarea,
 .copyable-text {

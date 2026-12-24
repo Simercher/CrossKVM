@@ -1,0 +1,75 @@
+{
+  "自动选源兜底仅允许快捷键或按钮切换画面": {
+    "en": "With Signal Switch, only the hotkey or the buttons can switch the picture",
+    "zh-TW": "Signal Switch 只能用快捷鍵或按鈕切換畫面"
+  },
+  "快捷键格式无效": {
+    "en": "The hotkey is not valid",
+    "zh-TW": "快捷鍵格式無效"
+  },
+  "F12 是 Windows 保留键，请选择 F10 或 F9": {
+    "en": "F12 is reserved by Windows. Choose F10 or F9",
+    "zh-TW": "F12 是 Windows 保留的按鍵，請選擇 F10 或 F9"
+  },
+  "Windows 无法注册 F12 全局快捷键；请在提供端改为 Ctrl + Alt + F10 后重新连接": {
+    "en": "Windows cannot register F12 as a global hotkey. Change it to Ctrl + Alt + F10 on the host and reconnect",
+    "zh-TW": "Windows 無法註冊 F12 全域快捷鍵；請在主控電腦改為 Ctrl + Alt + F10 後重新連線"
+  },
+  "混合切屏或自动选源模式下，画面仅支持由快捷键或按钮手动切换": {
+    "en": "In hybrid or Signal Switch mode, the picture switches only with the hotkey or the buttons",
+    "zh-TW": "在混合模式或 Signal Switch 模式下，只能用快捷鍵或按鈕手動切換畫面"
+  },
+  "当前输入源无法读取，首次快捷键将请求切到另一输入；画面请以实际显示为准": {
+    "en": "The current input cannot be read, so the first hotkey press requests the other input. Go by what the display really shows",
+    "zh-TW": "無法讀取目前的輸入源，第一次按快捷鍵會要求切換到另一個輸入；請以實際畫面為準"
+  },
+  "输入源读回值可能滞后，本次按最近已发送的目标反向切换；请以实际画面为准": {
+    "en": "The input reported by the display may be out of date, so this switch goes opposite to the last target sent. Go by what the display really shows",
+    "zh-TW": "螢幕回報的輸入源可能較慢更新，這次依最近送出的目標反向切換；請以實際畫面為準"
+  },
+  "输入源指令已发送，但暂时无法确认是否生效；已保留键鼠转移结果，请确认实际画面后重试：{message}": {
+    "en": "Input switch command sent, but its effect cannot be confirmed yet. Keyboard and mouse stay where they were moved; check the picture and retry: {message}",
+    "zh-TW": "輸入源指令已傳送，但暫時無法確認是否生效；鍵鼠維持目前的控制對象，請確認實際畫面後重試：{message}"
+  },
+  "输入源读取超时": {
+    "en": "Reading the input source timed out",
+    "zh-TW": "讀取輸入源逾時"
+  },
+  "输入源尚未切到目标电脑：当前显示器可能不支持从非活动口接收 DDC，可尝试关闭显示器 OSD 的 DP Deep Sleep，或将无 DDC 一端改为「Signal Switch 信号切屏」启用混合模式": {
+    "en": "Monitor input has not switched to the target computer: your monitor may ignore DDC on inactive inputs. Try disabling DP Deep Sleep in the monitor OSD, or switch the non-DDC computer to \"Signal Switch\" for hybrid mode",
+    "zh-TW": "輸入源尚未切換到目標電腦：這台螢幕可能不接受從非使用中的連接埠傳來的 DDC 指令。可嘗試關閉螢幕選單中的 DP Deep Sleep，或讓沒有 DDC 的電腦改用「Signal Switch」以啟用混合模式"
+  },
+  "输入源尚未切到目标电脑，视频连接可能仍在恢复，请稍后重试": {
+    "en": "The input has not switched to the target computer; the video connection may still be recovering. Retry shortly",
+    "zh-TW": "輸入源尚未切換到目標電腦，視訊連線可能仍在恢復，請稍後重試"
+  },
+  "无法查询显示器当前输入；请先用明确目标的切换按钮选择画面，切换完成后再使用切换快捷键": {
+    "en": "The current input of the display cannot be read. Choose the picture with one of the switch buttons first, then use the switch hotkey",
+    "zh-TW": "無法查詢螢幕目前的輸入；請先用指定目標的切換按鈕選擇畫面，切換完成後再使用切換快捷鍵"
+  },
+  "目标没有可见屏幕，请使用快捷键或按钮切换画面": {
+    "en": "The target has no visible screen. Switch the picture with the hotkey or the buttons",
+    "zh-TW": "目標電腦沒有看得到的螢幕，請用快捷鍵或按鈕切換畫面"
+  },
+  "画面来源尚未恢复，请稍后重试或使用显示器实体按键恢复": {
+    "en": "The display source has not recovered. Retry shortly, or restore it with the physical buttons on the monitor",
+    "zh-TW": "螢幕訊號來源尚未恢復，請稍後重試，或使用螢幕實體按鍵恢復"
+  },
+  "画面状态不确定，请手动恢复提供端画面后重新开始共享": {
+    "en": "The state of the picture is unknown. Bring back the picture of the host by hand, then start sharing again",
+    "zh-TW": "畫面狀態不明，請手動恢復主控電腦的畫面後重新開始共享"
+  },
+  "目标没有可见屏幕，已拦截边缘跨屏；请使用快捷键或按钮切换画面": {
+    "en": "The target has no visible screen, so the switch at the edge was blocked. Switch the picture with the hotkey or the buttons",
+    "zh-TW": "目標電腦沒有看得到的螢幕，已阻止螢幕邊緣切換；請用快捷鍵或按鈕切換畫面"
+  },
+  "Exception calling \"{value}\" with \"{value2}\" argument(s): \"{message}\"": {
+    "en": "{value} failed: {message}",
+    "zh-CN": "{value} 调用失败：{message}",
+    "zh-TW": "{value} 呼叫失敗：{message}"
+  },
+  "使用“{value2}”个参数调用“{value}”时发生异常:“{message}”": {
+    "en": "{value} failed: {message}",
+    "zh-TW": "{value} 呼叫失敗：{message}"
+  }
+}

@@ -265,7 +265,7 @@ function Invoke-NativeCommand([string]$Command, [string]$Monitor, [int]$InputVal
         $reason = $null
         if ($_.internal) { $reason = '内置屏不能作为允许断开的共用输出' }
         elseif ($items.Count -ne 1) { $reason = 'Windows 自动选源仅支持一块活动外接输出，多屏请使用 DDC' }
-        else { try { [void][ScreenBridgeNative]::CaptureSignalOutput($_.id) } catch { $reason = $_.Exception.Message } }
+        else { try { [void][ScreenBridgeNative]::CaptureSignalOutput($_.id) } catch { $reason = $_.Exception.GetBaseException().Message } }
         @{ id = $_.id; name = $_.name; internal = $_.internal; active = $true; bounds = $_.bounds; unavailableReason = $reason }
       })
       return ,$choices
@@ -296,7 +296,7 @@ try {
         if ($null -eq $request.id -or $request.action -notin @('list','get','set','capabilities','host','peer','pointer','screens','output-options','output-capture','output-disable','output-restore')) { throw 'Invalid native request' }
         $result = Invoke-NativeCommand $request.action $request.monitorId $request.value $request.x $request.y $request.topology
         $response = @{ id = $request.id; ok = $true; result = $result }
-      } catch { $response = @{ id = $request.id; ok = $false; error = $_.Exception.Message } }
+      } catch { $response = @{ id = $request.id; ok = $false; error = $_.Exception.GetBaseException().Message } }
       [Console]::Out.WriteLine((ConvertTo-Json -InputObject $response -Depth 12 -Compress))
       [Console]::Out.Flush()
     }
@@ -304,4 +304,4 @@ try {
     $result = Invoke-NativeCommand $Action $MonitorId $Value $X $Y
     ConvertTo-Json -InputObject $result -Depth 6 -Compress
   }
-} catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }
+} catch { [Console]::Error.WriteLine($_.Exception.GetBaseException().Message); exit 1 }

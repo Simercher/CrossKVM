@@ -1,0 +1,110 @@
+{
+  "messages": [
+    {
+      "source": "键鼠已切换",
+      "en": "Keyboard & mouse switched",
+      "zh-TW": "鍵鼠已切換"
+    },
+    {
+      "source": "来自 192.168.17.144:61807 的连接结束：对端连接已断开",
+      "en": "Connection from 192.168.17.144:61807 closed: Peer connection closed",
+      "zh-TW": "來自 192.168.17.144:61807 的連線已結束：另一台電腦的連線已中斷"
+    },
+    {
+      "source": "保存内置引擎缓存失败: 引擎压缩包过大: No such file",
+      "en": "Could not save the bundled engine cache: The engine archive is too large: No such file",
+      "zh-TW": "儲存內建引擎快取失敗: 引擎壓縮檔過大: No such file"
+    },
+    {
+      "source": "文件传输：剪贴板文件路径无效",
+      "en": "File transfer: Invalid clipboard file path",
+      "zh-TW": "檔案傳輸：剪貼簿檔案路徑無效"
+    },
+    {
+      "source": "无法初始化应用配置或系统凭据：键鼠已切换: disk full\n请保留现有配置，并检查系统密钥环是否已解锁。",
+      "en": "Could not load the app configuration or system credentials: Keyboard & mouse switched: disk full\nKeep the existing configuration and check that the system keychain is unlocked.",
+      "zh-TW": "無法載入 App 設定或系統憑證資料：鍵鼠已切換: disk full\n請保留現有設定，並檢查系統鑰匙圈是否已解鎖。"
+    },
+    {
+      "source": "剪贴板文件「游戏模式」已就绪，现在可以粘贴",
+      "en": "Clipboard file \"游戏模式\" is ready to paste",
+      "zh-TW": "剪貼簿檔案「游戏模式」已就緒，現在可以貼上"
+    },
+    {
+      "source": "剪贴板文件「报告.pdf 等 3 个项目」已就绪，现在可以粘贴",
+      "en": "Clipboard file \"报告.pdf and others (3 items)\" is ready to paste",
+      "zh-TW": "剪貼簿檔案「报告.pdf 等 3 個項目」已就緒，現在可以貼上"
+    },
+    {
+      "source": "键鼠已切换\nraw line\n共享中",
+      "en": "Keyboard & mouse switched\nraw line\nSharing",
+      "zh-TW": "鍵鼠已切換\nraw line\n共享中"
+    },
+    {
+      "source": "外接屏幕 2",
+      "en": "External display 2",
+      "zh-TW": "外接螢幕 2"
+    },
+    {
+      "source": "Access is denied: 拒绝访问。",
+      "en": "Access is denied: 拒绝访问。",
+      "zh-TW": "Access is denied: 拒绝访问。"
+    },
+    {
+      "source": "plain: text",
+      "en": "plain: text",
+      "zh-TW": "plain: text"
+    },
+    {
+      "source": "",
+      "en": "",
+      "zh-TW": ""
+    },
+    {
+      "source": "输入源指令已发送，但暂时无法确认是否生效；已保留键鼠转移结果，请确认实际画面后重试：输入源读取超时",
+      "en": "Input switch command sent, but its effect cannot be confirmed yet. Keyboard and mouse stay where they were moved; check the picture and retry: Reading the input source timed out",
+      "zh-TW": "輸入源指令已傳送，但暫時無法確認是否生效；鍵鼠維持目前的控制對象，請確認實際畫面後重試：讀取輸入源逾時"
+    },
+    {
+      "source": "画面来源尚未恢复，请稍后重试或使用显示器实体按键恢复: 输入源读取超时",
+      "en": "The display source has not recovered. Retry shortly, or restore it with the physical buttons on the monitor: Reading the input source timed out",
+      "zh-TW": "螢幕訊號來源尚未恢復，請稍後重試，或使用螢幕實體按鍵恢復: 讀取輸入源逾時"
+    },
+    {
+      "source": "原生调用失败：Windows 操作=set；Exception calling \"Monitors\" with \"2\" argument(s): \"Selected monitor is not connected\"",
+      "zh-CN": "原生调用失败：Windows 操作=set；Monitors 调用失败：所选显示器未连接",
+      "en": "The system call failed: Windows action=set; Monitors failed: Selected monitor is not connected",
+      "zh-TW": "系統呼叫失敗：Windows 操作=set；Monitors 呼叫失敗：所選螢幕未連接"
+    },
+    {
+      "source": "原生调用失败：Windows 操作=set；使用“2”个参数调用“Monitors”时发生异常:“Selected monitor is not connected”",
+      "zh-CN": "原生调用失败：Windows 操作=set；使用“2”个参数调用“Monitors”时发生异常:“所选显示器未连接”",
+      "en": "The system call failed: Windows action=set; Monitors failed: Selected monitor is not connected",
+      "zh-TW": "系統呼叫失敗：Windows 操作=set；Monitors 呼叫失敗：所選螢幕未連接"
+    },
+    {
+      "source": "Software wake input rejected; error=5; monitorWake=Monitor power request timed out/rejected; error=1460",
+      "zh-CN": "软件唤醒输入被拒绝；错误=5；显示器唤醒=显示器电源请求超时或被拒绝；错误=1460",
+      "en": "Software wake input rejected; error=5; monitorWake=Monitor power request timed out/rejected; error=1460",
+      "zh-TW": "軟體喚醒輸入遭拒絕；錯誤=5；螢幕喚醒=螢幕電源要求逾時或遭拒絕；錯誤=1460"
+    },
+    {
+      "source": "External display",
+      "zh-CN": "外接显示器",
+      "en": "External display",
+      "zh-TW": "外接螢幕"
+    }
+  ],
+  "labels": [
+    {
+      "source": "游戏模式",
+      "en": "游戏模式",
+      "zh-TW": "游戏模式"
+    },
+    {
+      "source": "照片 等多个项目",
+      "en": "照片 and others",
+      "zh-TW": "照片 等多個項目"
+    }
+  ]
+}

@@ -91,6 +91,8 @@ export function useBridge() {
     wasReadyRef.current = isReady
   }, [state.connected, state.engine, dismissFailure])
 
+  // Notices keep the Simplified source text and are translated where they are shown, so
+  // they follow a language change.
   const notify = useCallback((message: string, error = false) => {
     clearTimeout(timerRef.current)
     setNotice(message)
@@ -113,9 +115,9 @@ export function useBridge() {
         if (!window.screenbridge) {
           if (action.type === 'save') {
             setState((prev) => ({ ...prev, config: structuredClone(action.config) }))
-            notify(t('已更新预览配置。硬件功能请在桌面 App 中使用。'))
+            notify('已更新预览配置。硬件功能请在桌面 App 中使用。')
           } else {
-            throw new Error(t('当前为浏览器预览，请打开桌面 App 执行此操作。'))
+            throw new Error('当前为浏览器预览，请打开桌面 App 执行此操作。')
           }
         } else {
           await window.screenbridge.act(action)
@@ -124,20 +126,20 @@ export function useBridge() {
             actionFailureRef.current = null
             setActionFailure(null)
             setDismissedRuntimeError(stateRef.current.lastError)
-            notify(t('共享已停止，已请求恢复输出'))
+            notify('共享已停止，已请求恢复输出')
           }
-          if (action.type === 'save') notify(t('设置已保存'))
-          if (action.type === 'saveStartup') notify(t('启动设置已保存，下次启动应用时生效'))
-          if (action.type === 'checkStartup') notify(t('登录启动项检测已完成'))
-          if (action.type === 'copyPairing') notify(t('配对码已复制'))
-          if (action.type === 'copyShortPairing') notify(t('6 位配对码已复制'))
-          if (action.type === 'refreshShortPairing') notify(t('已生成新的 6 位配对码'))
-          if (action.type === 'checkAccessibility') notify(t('权限检测已完成'))
+          if (action.type === 'save') notify('设置已保存')
+          if (action.type === 'saveStartup') notify('启动设置已保存，下次启动应用时生效')
+          if (action.type === 'checkStartup') notify('登录启动项检测已完成')
+          if (action.type === 'copyPairing') notify('配对码已复制')
+          if (action.type === 'copyShortPairing') notify('6 位配对码已复制')
+          if (action.type === 'refreshShortPairing') notify('已生成新的 6 位配对码')
+          if (action.type === 'checkAccessibility') notify('权限检测已完成')
           if (action.type === 'installWindowsService')
-            notify(t('后台服务已安装，请启用安全桌面控制并保存设置'))
-          if (action.type === 'removeWindowsService') notify(t('后台服务已移除，已恢复普通共享模式'))
-          if (action.type === 'checkWindowsService') notify(t('后台服务检测已完成'))
-          if (action.type === 'lockPeer') notify(t('Windows 已接受锁屏请求'))
+            notify('后台服务已安装，请启用安全桌面控制并保存设置')
+          if (action.type === 'removeWindowsService') notify('后台服务已移除，已恢复普通共享模式')
+          if (action.type === 'checkWindowsService') notify('后台服务检测已完成')
+          if (action.type === 'lockPeer') notify('Windows 已接受锁屏请求')
         }
         if (
           previousFailure?.action === action.type &&
@@ -158,7 +160,7 @@ export function useBridge() {
         )
         const nextFailure: ActionFailure = {
           action: action.type,
-          message: message || t('未收到错误详情，请导出诊断日志。'),
+          message: message || '未收到错误详情，请导出诊断日志。',
           ...([
             'switch',
             'emergencyStop',
@@ -253,8 +255,8 @@ export function useBridge() {
         if (outcome.ok) {
           notify(
             targetMethod === 'peer-ddc'
-              ? t('已切换为「由对端代理 DDC 切屏」并正在重新连接')
-              : t('已改回「Signal Switch 信号切屏」并正在重新连接'),
+              ? '已切换为「由对端代理 DDC 切屏」并正在重新连接'
+              : '已改回「Signal Switch 信号切屏」并正在重新连接',
           )
         }
         return outcome

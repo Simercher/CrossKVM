@@ -1,194 +1,124 @@
-import { locale } from './index'
+import catalog from './backend-messages.json'
+import { enMessages } from './en'
+import { getLocale, type Locale } from './index'
+import peerCatalog from './peer-messages.json'
+import { zhTwMessages } from './zh-tw'
 
-const exactRuntimeMessages: Record<string, string> = {
-  键鼠已切换: 'Keyboard & mouse switched',
-  设置已保存: 'Settings saved',
-  对端连接已断开: 'Peer connection closed',
-  对端已断开: 'Peer disconnected',
-  共享已停止: 'Sharing stopped',
-  共享会话已结束: 'Sharing session ended',
-  配对认证失败: 'Pairing authentication failed',
-  配对超时: 'Pairing timed out',
-  '已通过 6 位短配对码完成新设备认证并下发加密密钥':
-    'Authenticated new device via 6-digit pairing code and provisioned long-term encryption key',
-  '短配对码已过期，请在提供端刷新后重试':
-    '6-digit pairing code expired; refresh it on the host and retry',
-  '短配对码连续输错 5 次，已自动作废并重新生成':
-    '6-digit pairing code failed 5 times in a row; invalidated and regenerated automatically',
-  '短配对码错误，请核对提供端显示的 6 位数字':
-    'Incorrect 6-digit pairing code; check the code shown on the host',
-  '短配对码错误或已失效，请核对提供端显示的 6 位数字':
-    'Incorrect or expired 6-digit pairing code; check the code shown on the host',
-  '显示连接正在恢复，重新尝试配对': 'Display connection is recovering; retrying pairing',
-  '独立屏幕暂不可用，等待恢复后自动重连':
-    'Independent screen temporarily unavailable; will reconnect automatically once restored',
-  '独立屏幕已恢复，正在自动重连': 'Independent screen restored; reconnecting automatically',
-  '共享已停止，已请求恢复显示输出；请以显示器实际画面为准':
-    'Sharing stopped and display output restore requested; check your actual monitor screen',
-  '已完成输出与键鼠切换，无需手动确认；若显示器未自动选源，可重试或恢复输出。软件无法直接读取实际输入源。':
-    'Output and keyboard/mouse switched (no manual confirmation needed). If the monitor did not auto-switch, retry or restore output. Actual input cannot be read directly.',
-  '两端输出已请求恢复；当前实际输入未知，请用明确目标的按钮重试或使用显示器实体按键。':
-    'Output restore requested on both sides; current input is unknown. Retry with an explicit target button or use your monitor’s physical buttons.',
-  '显示器输入指令已发送，请以实际画面为准':
-    'Monitor input command sent; check your actual monitor screen',
-  '输入切换指令已发送，请以实际画面为准':
-    'Input switch command sent; check your actual monitor screen',
-  '诊断日志已导出（不包含配对码或证书私钥）':
-    'Diagnostic logs exported (pairing codes and private keys excluded)',
-  '开始共享前请先停止旧版或独立 Deskflow 的共享。':
-    'Please stop any legacy or standalone Deskflow instance before starting sharing.',
-  已取消当前剪贴板文件同步: 'Cancelled current clipboard file sync',
-  '引擎状态通道已断开，已停止本次共享': 'Engine status channel disconnected; sharing stopped',
-  '引擎连接证书与配对身份不一致，已停止共享':
-    'Engine certificate does not match paired identity; sharing stopped',
-  '仅切换显示器已启用：不建立局域网连接，不启动 Deskflow，不同步键鼠。输入源指令由本机发送，能否往返切换取决于显示器和连接链路。实际画面未验证。':
-    'Display Only mode enabled: no LAN connection, no Deskflow engine, no input sync. Input commands are sent locally; round-trip switching depends on your monitor and cable.',
-  '正在切换或等待显示器稳定，请稍后重试':
-    'Switching or waiting for monitor to settle; please retry shortly',
-  '目标没有可见屏幕，请使用按钮或托盘菜单切换画面':
-    'Target has no visible screen; use the buttons or the tray menu to switch display',
-  '由对端代理 DDC 切屏仅支持完整共享模式':
-    'Peer DDC Proxy switching is only available in Full Sharing mode',
-  '两端都选择了“由对端代理 DDC 切屏”，至少需要一端启用 DDC/CI 切屏':
-    'Both computers selected Peer DDC Proxy; at least one side must use DDC/CI',
-  '“由对端代理 DDC 切屏”要求对端启用 DDC/CI 切屏，不能与 Signal Switch 信号切屏搭配使用':
-    'Peer DDC Proxy requires the peer to use DDC/CI and cannot be paired with Signal Switch',
-  '由对端代理 DDC 模式不在本机读取 DDC 输入': 'Peer DDC Proxy mode does not read DDC input locally',
-  '对端身份消息不兼容（可能是版本差异导致，如不支持新的切屏方式），请将两端更新到相同版本':
-    'Incompatible peer identity message (likely a version mismatch with a newer display switching mode); please update both computers to the same version',
-  '通过 DDC 端从非活动输入口代理切屏失败：当前显示器可能不支持从非活动口接收 DDC，可尝试关闭显示器 OSD 的 DP Deep Sleep，或将无 DDC 一端改为「Signal Switch 信号切屏」启用混合模式':
-    'Peer DDC proxy switch from inactive input failed: your monitor may ignore DDC on inactive inputs. Try disabling DP Deep Sleep in the monitor OSD, or switch the non-DDC computer to "Signal Switch" for hybrid mode',
-  '通过 DDC 端代理切屏失败：请检查 DDC 端显示器连接与输入源配置；若显示器不支持从非活动口切回，可尝试关闭显示器 OSD 的 DP Deep Sleep，或改用「Signal Switch 信号切屏」':
-    'Peer DDC proxy switch failed: check the DDC peer’s monitor connection and input settings. If switching back from an inactive input fails, disable DP Deep Sleep in the monitor OSD or use "Signal Switch"',
-  '输入源尚未切到目标电脑：当前显示器可能不支持从非活动口接收 DDC，可尝试关闭显示器 OSD 的 DP Deep Sleep，或将无 DDC 一端改为「Signal Switch 信号切屏」启用混合模式':
-    'Monitor input has not switched to the target computer: your monitor may ignore DDC on inactive inputs. Try disabling DP Deep Sleep in the monitor OSD, or switch the non-DDC computer to "Signal Switch" for hybrid mode',
-  '有一端使用自动选源兜底，画面只能手动切换；请在键鼠提供端的跨屏设置中选择“画面仅手动切换，边缘只转移键鼠”，保存后重新开始共享':
-    'One computer uses Signal Switch, so the display can only be switched manually. On the host, choose "Manual display switch only — edge moves keyboard & mouse" in the edge switching settings, save, then start sharing again',
-  '输入源指令已发送，稳定等待已超时；暂未确认实际画面，可稍后重试':
-    'Input switch command sent, but settling timed out; actual display input is not confirmed yet, please retry shortly',
-  '输入源指令已发送，但显示器仍停留在原画面（可能触发了显示器自动选源回弹或目标口暂无信号），已校正当前画面来源':
-    'Input switch command sent, but the monitor remained on the previous input (possibly bounced back by monitor Auto-Source or no active signal on the target port); current display source has been reconciled',
-  '输入源指令已发送，但显示器仍停留在原画面（可能触发了显示器自动选源回弹或目标口暂无信号）':
-    'Input switch command sent, but the monitor remained on the previous input (possibly bounced back by monitor Auto-Source or no active signal on the target port)',
-  '画面已切换，但未能确认键鼠已到达另一台电脑':
-    'The picture switched, but keyboard and mouse could not be confirmed on the other computer',
-  '连接已断开，键鼠已回到键鼠提供端':
-    'Connection lost; keyboard and mouse are back on the host computer',
-  '共享已停止，无法确认画面是否已回到键鼠提供端；如果看不到画面，请使用显示器自身的按键选择键鼠提供端的输入源':
-    'Sharing stopped, but the picture could not be confirmed on the host computer. If you cannot see it, use the buttons on the monitor to select the host computer’s input',
-  '键鼠连接已恢复，但未能自动回到另一台电脑，请重新切换':
-    'The keyboard and mouse connection is back, but they could not return to the other computer by themselves. Please switch again',
-  '电脑已唤醒，但没有检测到亮起的屏幕；屏幕亮起后才会切回画面并接受新连接':
-    'The computer is awake, but no lit screen was detected; the picture returns and new connections are accepted once a screen turns on',
-  键鼠和画面已返回键鼠提供端: 'Keyboard, mouse and picture are back on the host computer',
-  '正在返回键鼠提供端，请稍后重试': 'Returning to the host computer, please retry shortly',
-  '未能确认外接屏已切换，键鼠和画面已回到键鼠提供端':
-    'Could not confirm that the external display switched; keyboard, mouse and picture are back on the host computer',
-  '无法确认画面是否已回到键鼠提供端；如果看不到画面，请使用显示器自身的按键选择键鼠提供端的输入源':
-    'Could not confirm that the picture is back on the host computer. If you cannot see it, use the buttons on the monitor to select the host computer’s input',
-  '未能确认键鼠已回到键鼠提供端；若仍无法控制，请停止共享后重新连接':
-    'Could not confirm that keyboard and mouse are back on the host computer. If you still have no control, stop sharing and reconnect',
-  '连接已断开，键鼠和画面已回到键鼠提供端':
-    'Connection lost; keyboard, mouse and picture are back on the host computer',
-  '连接已断开，无法确认画面是否已回到键鼠提供端；如果看不到画面，请使用显示器自身的按键选择键鼠提供端的输入源':
-    'Connection lost, and the picture could not be confirmed on the host computer. If you cannot see it, use the buttons on the monitor to select the host computer’s input',
-  边界锁定快捷键格式无效: 'The edge lock hotkey is not valid',
-  '边界锁定快捷键与锁定 Windows 接收端的快捷键相同，请选择其他组合':
-    'The edge lock hotkey is the same as the hotkey that locks the Windows receiver. Choose another combination',
-  '键鼠引擎没有确认边界锁定的更改，边界可能仍被锁定；请重试，若仍失败请重新开始共享':
-    'The engine did not confirm the edge lock change, so the edges may still be locked. Try again, or restart sharing if it keeps failing',
-  '共享运行时，当前系统只能用快捷键更改边界锁定':
-    'While sharing, this system can only change the edge lock with the hotkey',
-  '键鼠引擎没有确认游戏模式的更改，边界可能仍被锁定；请重试，若仍失败请重新开始共享':
-    'The engine did not confirm the Game Mode change, so the edges may still be locked. Try again, or restart sharing if it keeps failing',
-  '只有作为键鼠提供端的 Mac 支持游戏模式':
-    'Game Mode is available only on a Mac that is the host computer',
-  '只有 Mac 支持游戏模式': 'Game Mode is available only on a Mac',
-  '外部引擎不支持游戏模式，请改用内置引擎':
-    'An external engine does not support Game Mode. Use the bundled engine',
-  '请先开始共享，连接后再开启游戏模式': 'Start sharing and connect before turning on Game Mode',
-  游戏模式快捷键无效: 'The Game Mode hotkey is not valid',
-  '游戏模式和边界锁定的快捷键不能相同': 'Game Mode and Edge Lock cannot use the same hotkey',
-  控制台会话切换后无法重启服务引擎:
-    'Failed to restart service engine after Windows console session switch',
-  后台服务只接受用户会话: 'Background service only accepts interactive user sessions',
+// 后端（Rust、Swift、PowerShell）一律产生固定原文，只在显示时翻译。原文多为简体；
+// 少数原生工具写英文，这些条目另有 zh-CN。peer-messages.json 只收另一台电脑的
+// v0.5.0 会传来、本版源码已经没有的句子。
+// 同一份目录由 src-tauri/src/i18n.rs 编入桌面端，两边的规则必须相同，
+// 由 tests/fixtures/backend-translations.json 同时检查。
+
+type Translation = Record<'en' | 'zh-TW', string> & { 'zh-CN'?: string }
+interface Template {
+  pattern: RegExp
+  names: string[]
+  source: string
+  chinese: boolean
+  /** Ends with a nested message, which may itself be a chain of errors. */
+  open: boolean
 }
 
-const patternRuntimeMessages: Array<[RegExp, (...args: string[]) => string]> = [
-  [
-    /^来自 (.+?) 的连接结束：(.+)$/,
-    (_, addr, detail) => `Connection from ${addr} closed: ${translateRuntimeMessage(detail)}`,
-  ],
-  [
-    /^连接 (.+?)（(.+?)）结束：(.+)$/,
-    (_, addr, source, detail) =>
-      `Connection to ${addr} (${source}) closed: ${translateRuntimeMessage(detail)}`,
-  ],
-  [/^已与 (.+?) 建立加密连接$/, (_, name) => `Encrypted connection established with ${name}`],
-  [/^启动检查：(.+)$/, (_, detail) => `Startup check: ${translateRuntimeMessage(detail)}`],
-  [
-    /^控制监听失败：(.+)$/,
-    (_, detail) => `Control listener failed: ${translateRuntimeMessage(detail)}`,
-  ],
-  [
-    /^广播设备失败：(.+)$/,
-    (_, detail) => `Failed to advertise device: ${translateRuntimeMessage(detail)}`,
-  ],
-  [
-    /^设备发现不可用，仍可使用主机名或 IP：(.+)$/,
-    (_, detail) =>
-      `Device discovery unavailable (hostname or IP still works): ${translateRuntimeMessage(detail)}`,
-  ],
-  [
-    /^共享结束后恢复显示输出失败：(.+)$/,
-    (_, detail) =>
-      `Failed to restore display output after stopping: ${translateRuntimeMessage(detail)}`,
-  ],
-  [
-    /^唤醒后恢复显示输出失败：(.+)$/,
-    (_, detail) =>
-      `Failed to restore display output after wake: ${translateRuntimeMessage(detail)}`,
-  ],
-  [
-    /^更新本机鼠标落点失败：(.+)$/,
-    (_, detail) => `Failed to update local cursor position: ${translateRuntimeMessage(detail)}`,
-  ],
-  [
-    /^更新跨屏边缘时停止引擎失败：(.+)$/,
-    (_, detail) =>
-      `Failed to stop engine while updating cross-screen edge: ${translateRuntimeMessage(detail)}`,
-  ],
-  [
-    /^更新跨屏边缘时重启引擎失败：(.+)$/,
-    (_, detail) =>
-      `Failed to restart engine while updating cross-screen edge: ${translateRuntimeMessage(detail)}`,
-  ],
-  [/^托盘操作失败：(.+)$/, (_, detail) => `Tray action failed: ${translateRuntimeMessage(detail)}`],
-  [
-    /^锁屏快捷键注册失败，将自动重试：(.+)$/,
-    (_, detail) =>
-      `Failed to register lock hotkey (will retry): ${translateRuntimeMessage(detail)}`,
-  ],
-  [
-    /^边界锁定快捷键注册失败，将自动重试：(.+)$/,
-    (_, detail) =>
-      `Failed to register edge lock hotkey (will retry): ${translateRuntimeMessage(detail)}`,
-  ],
-  [
-    /^登录启动项检测失败：(.+)$/,
-    (_, detail) => `Failed to check login item: ${translateRuntimeMessage(detail)}`,
-  ],
-  [/^文件传输：(.+)$/, (_, detail) => `File transfer: ${translateRuntimeMessage(detail)}`],
-  [/^托盘文件发送：(.+)$/, (_, detail) => `Tray file send: ${translateRuntimeMessage(detail)}`],
-]
+const messages: Record<string, Translation> = { ...peerCatalog, ...catalog }
+const uiMessages: Record<Locale, Record<string, string>> = {
+  'zh-CN': {},
+  'zh-TW': zhTwMessages,
+  en: enMessages,
+}
+const PLACEHOLDER = /\{(\w+)\}/g
+const HAN = /\p{Script=Han}/u
+
+const literalLength = (key: string) => key.replace(PLACEHOLDER, '').length
+
+function compileTemplate(source: string): Template {
+  const pattern = source
+    .split(/\{\w+\}/)
+    .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('([\\s\\S]+?)')
+  return {
+    pattern: new RegExp(`^${pattern}$`),
+    names: [...source.matchAll(PLACEHOLDER)].map((match) => match[1]),
+    source,
+    chinese: HAN.test(source),
+    open: /\{message\d*\}$/.test(source),
+  }
+}
+
+// 固定文字越长越具体，先比对，避免被「文件传输：{message}」这类短模板抢走。
+const templates = Object.keys(messages)
+  .filter((key) => key.includes('{'))
+  .sort((a, b) => literalLength(b) - literalLength(a) || (a < b ? -1 : 1))
+  .map(compileTemplate)
+const openTemplates = templates.filter((template) => template.open)
+
+function translateExact(text: string, target: Locale): string | null {
+  const entry = Object.hasOwn(messages, text) ? messages[text] : undefined
+  if (entry) return entry[target] ?? text
+  return Object.hasOwn(uiMessages[target], text) ? uiMessages[target][text] : null
+}
+
+function translateValue(name: string, value: string, target: Locale): string {
+  if (name.startsWith('message')) return translate(value, target) ?? value
+  if (name === 'label') return translateTemplate(value, target) ?? value
+  return value
+}
+
+function translateTemplate(
+  text: string,
+  target: Locale,
+  candidates: Template[] = templates,
+): string | null {
+  const chinese = HAN.test(text)
+  for (const template of candidates) {
+    if (template.chinese && !chinese) continue
+    const match = text.match(template.pattern)
+    if (!match) continue
+    const values = new Map(
+      template.names.map((name, index) => [name, translateValue(name, match[index + 1], target)]),
+    )
+    const translated = messages[template.source][target] ?? template.source
+    return translated.replace(PLACEHOLDER, (_, name: string) => values.get(name) ?? '')
+  }
+  return null
+}
+
+// anyhow 的 `{:#}` 以「外层: 内层」串接错误；外层译得出来才拆，否则可能拆到路径。
+// 从左找第一个译得出来的外层，它本身不会再是一串，所以这里不递归，成本不随冒号数暴增。
+function translateChain(text: string, target: Locale): string | null {
+  for (let at = text.indexOf(': '); at > 0; at = text.indexOf(': ', at + 1)) {
+    const outer = text.slice(0, at)
+    const head = translateExact(outer, target) ?? translateTemplate(outer, target)
+    if (head === null) continue
+    const tail = text.slice(at + 2)
+    return `${head}: ${translate(tail, target) ?? tail}`
+  }
+  return null
+}
+
+function translateLines(text: string, target: Locale): string | null {
+  if (!text.includes('\n')) return null
+  const lines = text.split('\n').map((line) => ({ line, translated: translate(line, target) }))
+  if (lines.every(({ translated }) => translated === null)) return null
+  return lines.map(({ line, translated }) => translated ?? line).join('\n')
+}
+
+function translate(text: string, target: Locale): string | null {
+  return (
+    translateExact(text, target) ??
+    translateTemplate(text, target, openTemplates) ??
+    translateChain(text, target) ??
+    translateTemplate(text, target) ??
+    translateLines(text, target)
+  )
+}
 
 export function translateRuntimeMessage(message: string): string {
-  if (locale.value !== 'en' || !message) return message
-  const exact = exactRuntimeMessages[message]
-  if (exact) return exact
-  for (const [pattern, formatter] of patternRuntimeMessages) {
-    const match = message.match(pattern)
-    if (match) return formatter(...match)
-  }
-  return message
+  if (!message) return message
+  return translate(message, getLocale()) ?? message
+}
+
+/** 文件标签：只翻译「等多个项目」这类包装，名称刚好等于某句提示的文件保持原名。 */
+export function translateLabel(label: string): string {
+  return translateTemplate(label, getLocale()) ?? label
 }

@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { isTauri } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
-import { t } from '../i18n'
 
 interface FileDrag {
   kind: 'enter' | 'over' | 'leave' | 'drop'
@@ -54,7 +53,7 @@ export function useFileDrop(
         if (disposed) stop()
         else unlisten = stop
       } catch (e) {
-        if (!disposed) setError(t('无法启用拖放，可点击选择文件：{error}', { error: String(e) }))
+        if (!disposed) setError(`无法启用拖放，可点击选择文件：${String(e)}`)
       }
     })()
     return () => {

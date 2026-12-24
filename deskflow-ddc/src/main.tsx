@@ -3,7 +3,8 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import type { RendererError } from './shared/types'
 import { installTauriBridge } from './transport/tauri'
-import { syncBackendLocale, t } from './i18n'
+import { followBackendLocale, syncBackendLocale, t } from './i18n'
+import { translateRuntimeMessage } from './i18n/runtime-messages'
 import { initTheme } from './hooks/useTheme'
 
 initTheme()
@@ -73,6 +74,7 @@ async function bootstrap() {
   if (!rootEl) return
 
   if (panel === 'file-send') {
+    await followBackendLocale()
     const { FileSendPanel } = await import('./components/FileSendPanel')
     createRoot(rootEl).render(
       <React.StrictMode>
@@ -97,6 +99,8 @@ void bootstrap().catch((error) => {
   const root = document.getElementById('app')
   if (root) {
     root.classList.add('copyable-text')
-    root.textContent = t('无法连接应用后端：{error}', { error: String(error) })
+    root.textContent = t('无法连接应用后端：{error}', {
+      error: translateRuntimeMessage(String(error)),
+    })
   }
 })

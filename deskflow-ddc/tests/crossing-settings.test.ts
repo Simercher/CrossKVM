@@ -8,6 +8,7 @@ import { MonitorTopology } from '../src/components/MonitorTopology'
 import { SettingsPage } from '../src/components/SettingsPage'
 import { setLocale } from '../src/i18n'
 import { enMessages } from '../src/i18n/en'
+import { zhTwMessages } from '../src/i18n/zh-tw'
 import { configSchema, defaultConfig } from '../src/shared/config'
 import { displayMappingValid } from '../src/shared/workspace'
 import type { Config, Snapshot } from '../src/shared/types'
@@ -161,15 +162,15 @@ describe('no hotkey switches between the computers', () => {
 
   it('leaves no translation of a removed text and translates every new one', () => {
     const read = (file: string) => readFileSync(resolve('src/i18n', file), 'utf8')
-    for (const file of ['en.ts', 'runtime-messages.ts'])
-      expect(read(file), file).not.toMatch(
-        /F10|switch hotkey|切换快捷键|快捷键或按钮|按钮和快捷键/i,
-      )
+    const removed = /F10|switch hotkey|切换快捷键|快捷键或按钮|按钮和快捷键/i
+    for (const file of ['en.ts', 'zh-tw.ts']) expect(read(file), file).not.toMatch(removed)
+    // Two messages of the Windows helper name its internal switch hotkey.
+    expect(read('backend-messages.json')).not.toMatch(/F10|快捷键或按钮|按钮和快捷键/i)
     for (const key of [
       '允许边缘跟随键鼠切换画面（推荐）',
       '画面仅手动切换，边缘只转移键鼠',
       '边缘只转移键鼠，画面由按钮或托盘菜单切换',
     ])
-      expect(enMessages[key], key).toBeTruthy()
+      expect(enMessages[key] && zhTwMessages[key], key).toBeTruthy()
   })
 })

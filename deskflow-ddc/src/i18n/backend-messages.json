@@ -1,0 +1,3554 @@
+{
+  "内置 Deskflow 未准备，请运行 pnpm prepare:engine": {
+    "en": "Bundled Deskflow is not prepared; run pnpm prepare:engine",
+    "zh-TW": "內建的 Deskflow 尚未準備好，請執行 pnpm prepare:engine"
+  },
+  "内置引擎版本或平台不匹配": {
+    "en": "The bundled engine does not match this version or platform",
+    "zh-TW": "內建引擎的版本或平台不相符"
+  },
+  "内置引擎架构不匹配": {
+    "en": "The bundled engine was built for another processor architecture",
+    "zh-TW": "內建引擎架構不相符"
+  },
+  "内置引擎清单校验值无效": {
+    "en": "The bundled engine manifest has an invalid checksum",
+    "zh-TW": "內建引擎清單驗證值無效"
+  },
+  "内置引擎路径无效": {
+    "en": "The bundled engine path is not valid",
+    "zh-TW": "內建引擎路徑無效"
+  },
+  "内置引擎补丁校验值无效": {
+    "en": "The bundled engine patch has an invalid checksum",
+    "zh-TW": "內建引擎修補檔的驗證值無效"
+  },
+  "内置引擎压缩包校验失败": {
+    "en": "The bundled engine archive failed verification",
+    "zh-TW": "內建引擎壓縮檔驗證失敗"
+  },
+  "引擎压缩包包含无效路径": {
+    "en": "The engine archive contains an invalid path",
+    "zh-TW": "引擎壓縮檔包含無效路徑"
+  },
+  "引擎压缩包包含不支持的文件类型": {
+    "en": "The engine archive contains an unsupported file type",
+    "zh-TW": "引擎壓縮檔包含不支援的檔案類型"
+  },
+  "引擎压缩包包含越界链接": {
+    "en": "The engine archive contains a link that points outside it",
+    "zh-TW": "引擎壓縮檔包含指向外部的連結"
+  },
+  "引擎压缩包大小无效": {
+    "en": "The engine archive size is not valid",
+    "zh-TW": "引擎壓縮檔大小無效"
+  },
+  "引擎压缩包过大": {
+    "en": "The engine archive is too large",
+    "zh-TW": "引擎壓縮檔過大"
+  },
+  "引擎压缩包路径越界": {
+    "en": "The engine archive contains a path outside its folder",
+    "zh-TW": "引擎壓縮檔包含超出範圍的路徑"
+  },
+  "解压后的引擎校验失败": {
+    "en": "The unpacked engine failed verification",
+    "zh-TW": "解壓後的引擎驗證失敗"
+  },
+  "保存内置引擎缓存失败": {
+    "en": "Could not save the bundled engine cache",
+    "zh-TW": "儲存內建引擎快取失敗"
+  },
+  "缓存引擎校验失败；未覆盖已有文件，请停止共享后重新准备": {
+    "en": "The cached engine failed verification. Existing files were not overwritten; stop sharing and prepare it again",
+    "zh-TW": "快取的引擎驗證失敗；未覆蓋現有檔案，請停止共享後重新準備"
+  },
+  "剪贴板文件数量无效": {
+    "en": "Invalid number of clipboard files",
+    "zh-TW": "剪貼簿檔案數量無效"
+  },
+  "剪贴板文件路径无效": {
+    "en": "Invalid clipboard file path",
+    "zh-TW": "剪貼簿檔案路徑無效"
+  },
+  "当前平台暂不支持剪贴板文件同步": {
+    "en": "Clipboard file sync is not supported on this platform",
+    "zh-TW": "目前平台暫不支援剪貼簿檔案同步"
+  },
+  "读取 macOS 剪贴板文件失败": {
+    "en": "Could not read files from the macOS clipboard",
+    "zh-TW": "讀取 macOS 剪貼簿檔案失敗"
+  },
+  "剪贴板路径必须为绝对路径": {
+    "en": "Clipboard paths must be absolute",
+    "zh-TW": "剪貼簿路徑必須為絕對路徑"
+  },
+  "写入 macOS 剪贴板文件失败": {
+    "en": "Could not write files to the macOS clipboard",
+    "zh-TW": "寫入 macOS 剪貼簿檔案失敗"
+  },
+  "无法打开 Windows 剪贴板（可能正被其他程序占用，Win32 error={last_err}）": {
+    "en": "Could not open the Windows clipboard (another program may be using it, Win32 error={last_err})",
+    "zh-TW": "無法開啟 Windows 剪貼簿（可能正被其他程式佔用，Win32 error={last_err}）"
+  },
+  "无法分配 Windows 剪贴板内存": {
+    "en": "Could not allocate Windows clipboard memory",
+    "zh-TW": "無法分配 Windows 剪貼簿記憶體"
+  },
+  "无法锁定 Windows 剪贴板内存": {
+    "en": "Could not lock Windows clipboard memory",
+    "zh-TW": "無法鎖定 Windows 剪貼簿記憶體"
+  },
+  "清空 Windows 剪贴板失败（Win32 error={err}）": {
+    "en": "Could not clear the Windows clipboard (Win32 error={err})",
+    "zh-TW": "清空 Windows 剪貼簿失敗（Win32 error={err}）"
+  },
+  "写入 Windows 剪贴板文件失败（Win32 error={err}）": {
+    "en": "Could not write files to the Windows clipboard (Win32 error={err})",
+    "zh-TW": "寫入 Windows 剪貼簿檔案失敗（Win32 error={err}）"
+  },
+  "退出处理器已注册": {
+    "en": "The quit handler is already registered",
+    "zh-TW": "結束處理程序已註冊"
+  },
+  "无法注册程序坞退出保护": {
+    "en": "Could not register the Dock quit protection",
+    "zh-TW": "無法註冊 Dock 結束保護"
+  },
+  "不允许的窗口": {
+    "en": "Window not allowed",
+    "zh-TW": "不允許的視窗"
+  },
+  "不允许的页面来源": {
+    "en": "Page origin not allowed",
+    "zh-TW": "不允許的網頁來源"
+  },
+  "正在处理其他操作，请稍候再切换": {
+    "en": "Another operation is in progress; try switching again shortly",
+    "zh-TW": "正在處理其他操作，請稍候再切換"
+  },
+  "正在停止共享并恢复输出": {
+    "en": "Stopping sharing and restoring outputs",
+    "zh-TW": "正在停止共享並恢復輸出"
+  },
+  "切换目标无效": {
+    "en": "Invalid switch target",
+    "zh-TW": "切換目標無效"
+  },
+  "无效的画面来源": {
+    "en": "Invalid display source",
+    "zh-TW": "無效的螢幕訊號來源"
+  },
+  "紧急恢复必须走独立操作通道": {
+    "en": "Emergency recovery must use its own channel",
+    "zh-TW": "緊急恢復必須使用獨立的操作通道"
+  },
+  "请先停止共享": {
+    "en": "Stop sharing first",
+    "zh-TW": "請先停止共享"
+  },
+  "选择 Deskflow 1.27.0 deskflow-core（高级选项）": {
+    "en": "Choose Deskflow 1.27.0 deskflow-core (advanced)",
+    "zh-TW": "選擇 Deskflow 1.27.0 deskflow-core（進階選項）"
+  },
+  "诊断日志已导出（不包含配对码或证书私钥）": {
+    "en": "Diagnostic logs exported (pairing codes and private keys excluded)",
+    "zh-TW": "診斷紀錄已匯出（不包含配對碼或憑證私密金鑰）"
+  },
+  "界面错误数据无效": {
+    "en": "Invalid interface error data",
+    "zh-TW": "介面錯誤資料無效"
+  },
+  "本机显示输出待恢复": {
+    "en": "Local display recovery pending",
+    "zh-TW": "本機顯示輸出待恢復"
+  },
+  "请确认当前画面": {
+    "en": "Confirm active display",
+    "zh-TW": "請確認目前畫面"
+  },
+  "共享中": {
+    "en": "Sharing",
+    "zh-TW": "共享中"
+  },
+  "等待连接": {
+    "en": "Waiting for peer",
+    "zh-TW": "等待連線"
+  },
+  "需要处理": {
+    "en": "Attention needed",
+    "zh-TW": "需要處理"
+  },
+  "已停止": {
+    "en": "Stopped",
+    "zh-TW": "已停止"
+  },
+  "打开主界面": {
+    "en": "Open Deskflow DDC",
+    "zh-TW": "開啟主視窗"
+  },
+  "发送文件…": {
+    "en": "Send Files…",
+    "zh-TW": "傳送檔案…"
+  },
+  "确认当前画面…": {
+    "en": "Confirm Active Display…",
+    "zh-TW": "確認目前畫面…"
+  },
+  "取消剪贴板文件同步": {
+    "en": "Cancel Clipboard File Sync",
+    "zh-TW": "取消剪貼簿檔案同步"
+  },
+  "锁定 Windows 接收端": {
+    "en": "Lock Windows Receiver",
+    "zh-TW": "鎖定被控的 Windows 電腦"
+  },
+  "退出": {
+    "en": "Quit",
+    "zh-TW": "結束"
+  },
+  "停用显示器切换": {
+    "en": "Disable Display Switching",
+    "zh-TW": "停用螢幕切換"
+  },
+  "停止共享": {
+    "en": "Stop Sharing",
+    "zh-TW": "停止共享"
+  },
+  "切换到本机输入": {
+    "en": "Switch to Local Input",
+    "zh-TW": "切換到本機輸入"
+  },
+  "切换到本机": {
+    "en": "Switch to This Computer",
+    "zh-TW": "切換到本機"
+  },
+  "切换到另一输入": {
+    "en": "Switch to Other Input",
+    "zh-TW": "切換到另一輸入"
+  },
+  "切换到另一台": {
+    "en": "Switch to Other Computer",
+    "zh-TW": "切換到另一台"
+  },
+  "停止共享并恢复本机输出": {
+    "en": "Stop Sharing & Restore Display",
+    "zh-TW": "停止共享並恢復本機輸出"
+  },
+  "恢复本机显示输出": {
+    "en": "Restore Local Display Output",
+    "zh-TW": "恢復本機顯示輸出"
+  },
+  "退出前停止引擎失败：{message}": {
+    "en": "Could not stop the engine before quitting: {message}",
+    "zh-TW": "結束前無法停止引擎：{message}"
+  },
+  "锁屏快捷键注册失败，将自动重试：{message}": {
+    "en": "Failed to register lock hotkey (will retry): {message}",
+    "zh-TW": "無法註冊鎖定螢幕快捷鍵，將自動重試：{message}"
+  },
+  "Deskflow DDC 启动失败：{message}": {
+    "en": "Deskflow DDC could not start: {message}",
+    "zh-TW": "Deskflow DDC 無法啟動：{message}"
+  },
+  "无法初始化应用配置或系统凭据：{message}\n请保留现有配置，并检查系统密钥环是否已解锁。": {
+    "en": "Could not load the app configuration or system credentials: {message}\nKeep the existing configuration and check that the system keychain is unlocked.",
+    "zh-TW": "無法載入 App 設定或系統憑證資料：{message}\n請保留現有設定，並檢查系統鑰匙圈是否已解鎖。"
+  },
+  "Deskflow DDC 启动失败": {
+    "en": "Deskflow DDC could not start",
+    "zh-TW": "Deskflow DDC 無法啟動"
+  },
+  "原生系统通知不可用，将使用轮询兜底：{message}": {
+    "en": "System notifications are unavailable; polling will be used instead: {message}",
+    "zh-TW": "系統原生通知無法使用，改用定時檢查：{message}"
+  },
+  "后台服务检测失败，普通共享仍可使用：{message}": {
+    "en": "Could not check the background service; standard sharing still works: {message}",
+    "zh-TW": "無法檢查背景服務，一般共享仍可使用：{message}"
+  },
+  "边界锁定": {
+    "en": "Edge Lock",
+    "zh-TW": "邊界鎖定"
+  },
+  "编辑": {
+    "en": "Edit",
+    "zh-TW": "編輯"
+  },
+  "撤销": {
+    "en": "Undo",
+    "zh-TW": "還原"
+  },
+  "重做": {
+    "en": "Redo",
+    "zh-TW": "重做"
+  },
+  "剪切": {
+    "en": "Cut",
+    "zh-TW": "剪下"
+  },
+  "复制": {
+    "en": "Copy",
+    "zh-TW": "複製"
+  },
+  "粘贴": {
+    "en": "Paste",
+    "zh-TW": "貼上"
+  },
+  "全选": {
+    "en": "Select All",
+    "zh-TW": "全選"
+  },
+  "托盘文件拖放不可用，仍可从菜单打开文件发送面板：{message}": {
+    "en": "Dropping files on the tray icon is unavailable; you can still open the file send panel from the menu: {message}",
+    "zh-TW": "無法把檔案拖放到圖示上，仍可從選單開啟檔案傳送面板：{message}"
+  },
+  "无法启动 Deskflow DDC": {
+    "en": "Could not start Deskflow DDC",
+    "zh-TW": "無法啟動 Deskflow DDC"
+  },
+  "正在同步「{short}」{pct}%": {
+    "en": "Syncing \"{short}\" {pct}%",
+    "zh-TW": "正在同步「{short}」{pct}%"
+  },
+  "正在同步「{short}」…": {
+    "en": "Syncing \"{short}\"…",
+    "zh-TW": "正在同步「{short}」…"
+  },
+  "「{short}」已就绪，可粘贴": {
+    "en": "\"{short}\" ready to paste",
+    "zh-TW": "「{short}」已就緒，可貼上"
+  },
+  "「{short}」超过 100 MB，请使用文件发送": {
+    "en": "\"{short}\" exceeds 100 MB; use File Send",
+    "zh-TW": "「{short}」超過 100 MB，請改用檔案傳送"
+  },
+  "「{short}」同步失败": {
+    "en": "Failed to sync \"{short}\"",
+    "zh-TW": "「{short}」同步失敗"
+  },
+  "正在同步剪贴板文件「{short}」": {
+    "en": "Syncing clipboard file \"{short}\"",
+    "zh-TW": "正在同步剪貼簿檔案「{short}」"
+  },
+  "剪贴板文件已就绪，可粘贴": {
+    "en": "Clipboard file ready to paste",
+    "zh-TW": "剪貼簿檔案已就緒，可貼上"
+  },
+  "剪贴板文件超过 100 MB，请使用文件发送": {
+    "en": "Clipboard file exceeds 100 MB; use File Send",
+    "zh-TW": "剪貼簿檔案超過 100 MB，請改用檔案傳送"
+  },
+  "剪贴板文件同步失败": {
+    "en": "Clipboard file sync failed",
+    "zh-TW": "剪貼簿檔案同步失敗"
+  },
+  "同步中 {pct}%": {
+    "en": "Syncing {pct}%",
+    "zh-TW": "同步中 {pct}%"
+  },
+  "同步中…": {
+    "en": "Syncing…",
+    "zh-TW": "同步中…"
+  },
+  "可粘贴": {
+    "en": "Ready",
+    "zh-TW": "可貼上"
+  },
+  "超过100MB": {
+    "en": ">100MB",
+    "zh-TW": "超過 100MB"
+  },
+  "同步失败": {
+    "en": "Failed",
+    "zh-TW": "同步失敗"
+  },
+  "当前平台请在主界面确认画面来源": {
+    "en": "On this platform, confirm the display source in the main window",
+    "zh-TW": "在這個平台請從主視窗確認螢幕訊號來源"
+  },
+  "原生浮窗未响应": {
+    "en": "The native popover did not respond",
+    "zh-TW": "原生彈出視窗沒有回應"
+  },
+  "无法打开原生托盘确认：{message}": {
+    "en": "Could not open the tray confirmation: {message}",
+    "zh-TW": "無法開啟圖示旁的確認視窗：{message}"
+  },
+  "正在处理其他操作，请稍后重试": {
+    "en": "Another operation is in progress; please retry shortly",
+    "zh-TW": "正在處理其他操作，請稍後重試"
+  },
+  "托盘图标不存在": {
+    "en": "The tray icon does not exist",
+    "zh-TW": "系統匣圖示不存在"
+  },
+  "系统托盘控件不可用": {
+    "en": "The system tray control is unavailable",
+    "zh-TW": "系統匣控制項無法使用"
+  },
+  "NSPopover 未能依附托盘图标显示": {
+    "en": "The popover could not be attached to the tray icon",
+    "zh-TW": "彈出視窗無法附著在圖示旁顯示"
+  },
+  "无法创建原生确认控件：{value}": {
+    "en": "Could not create the confirmation control: {value}",
+    "zh-TW": "無法建立確認視窗的控制項：{value}"
+  },
+  "无法初始化原生键盘导航": {
+    "en": "Could not set up keyboard navigation",
+    "zh-TW": "無法初始化鍵盤導覽"
+  },
+  "无法注册原生浮窗类": {
+    "en": "Could not register the popover window class",
+    "zh-TW": "無法註冊彈出視窗類別"
+  },
+  "确认当前画面 · Deskflow DDC": {
+    "en": "Confirm Active Display · Deskflow DDC",
+    "zh-TW": "確認目前畫面 · Deskflow DDC"
+  },
+  "无法创建原生托盘浮窗：{value}": {
+    "en": "Could not create the tray popover: {value}",
+    "zh-TW": "無法建立圖示旁的彈出視窗：{value}"
+  },
+  "共用显示器正显示哪台？": {
+    "en": "Which computer is on the shared display?",
+    "zh-TW": "共用螢幕正顯示哪一台？"
+  },
+  "请按实际画面选择，让下一次切换方向正确。": {
+    "en": "Choose what you see, so the next switch goes the right way.",
+    "zh-TW": "請依實際畫面選擇，讓下一次切換方向正確。"
+  },
+  "本机": {
+    "en": "This PC",
+    "zh-TW": "本機"
+  },
+  "另一台": {
+    "en": "Other computer",
+    "zh-TW": "另一台"
+  },
+  "未确认，下次切换仍会提醒": {
+    "en": "You will be asked again if not confirmed",
+    "zh-TW": "未確認的話，下次切換仍會提醒"
+  },
+  "稍后确认": {
+    "en": "Later",
+    "zh-TW": "稍後確認"
+  },
+  "关闭提醒": {
+    "en": "Dismiss reminder",
+    "zh-TW": "關閉提醒"
+  },
+  "无法读取托盘所在屏幕": {
+    "en": "Could not read the display that holds the tray",
+    "zh-TW": "無法讀取圖示所在的螢幕"
+  },
+  "无法定位原生托盘浮窗：{value}": {
+    "en": "Could not position the tray popover: {value}",
+    "zh-TW": "無法定位圖示旁的彈出視窗：{value}"
+  },
+  "本机：{value}": {
+    "en": "This computer: {value}",
+    "zh-TW": "本機：{value}"
+  },
+  "另一台：{value}": {
+    "en": "Other computer: {value}",
+    "zh-TW": "另一台：{value}"
+  },
+  "正在同步画面来源…": {
+    "en": "Syncing the display source…",
+    "zh-TW": "正在同步螢幕訊號來源…"
+  },
+  "仅确认来源，不切屏或转移键鼠。": {
+    "en": "Only confirms the source; nothing is switched.",
+    "zh-TW": "只確認來源，不切換畫面或轉移鍵鼠。"
+  },
+  "边界已锁定": {
+    "en": "Edges locked",
+    "zh-TW": "邊界已鎖定"
+  },
+  "边界已解锁": {
+    "en": "Edges unlocked",
+    "zh-TW": "邊界已解鎖"
+  },
+  "边界锁定快捷键注册失败，将自动重试：{message}": {
+    "en": "Failed to register edge lock hotkey (will retry): {message}",
+    "zh-TW": "無法註冊邊界鎖定快捷鍵，將自動重試：{message}"
+  },
+  "一次最多拖入 256 个文件或目录": {
+    "en": "You can drop at most 256 files or folders at once",
+    "zh-TW": "一次最多拖入 256 個檔案或資料夾"
+  },
+  "拖入路径无效或过长": {
+    "en": "The dropped path is invalid or too long",
+    "zh-TW": "拖入路徑無效或過長"
+  },
+  "拖入内容已失效，请重新拖入": {
+    "en": "The dropped items are no longer valid; drop them again",
+    "zh-TW": "拖入內容已失效，請重新拖入"
+  },
+  "拖入内容已过期，请重新拖入": {
+    "en": "The dropped items have expired; drop them again",
+    "zh-TW": "拖入內容已過期，請重新拖入"
+  },
+  "仅切换显示器模式不支持文件传输，请在主界面启用完整共享": {
+    "en": "Display Only mode does not support file transfer; enable Full Sharing in the main window",
+    "zh-TW": "僅切換螢幕模式不支援檔案傳輸，請在主視窗啟用完整共享"
+  },
+  "正在停止共享，请稍后重新连接": {
+    "en": "Sharing is stopping; please reconnect shortly",
+    "zh-TW": "正在停止共享，請稍後重新連線"
+  },
+  "请先在主界面连接已配对的电脑": {
+    "en": "Connect to the paired computer in the main window first",
+    "zh-TW": "請先在主視窗連線到已配對的電腦"
+  },
+  "对端不支持文件传输，请更新两端应用": {
+    "en": "The other computer does not support file transfer; update the app on both computers",
+    "zh-TW": "另一台電腦不支援檔案傳輸，請更新兩台電腦的 App"
+  },
+  "发送面板已关闭或正在选择文件，请重新打开后重试": {
+    "en": "The send panel is closed or a file is being chosen; reopen it and try again",
+    "zh-TW": "傳送面板已關閉或正在選擇檔案，請重新開啟後重試"
+  },
+  "无法打开文件发送面板：{message}": {
+    "en": "Could not open the file send panel: {message}",
+    "zh-TW": "無法開啟檔案傳送面板：{message}"
+  },
+  "Deskflow DDC · 发送文件": {
+    "en": "Deskflow DDC · Send Files",
+    "zh-TW": "Deskflow DDC · 傳送檔案"
+  },
+  "请先连接电脑，再重新拖入文件或目录": {
+    "en": "Connect to the other computer first, then drop the files or folders again",
+    "zh-TW": "請先連線到電腦，再重新拖入檔案或資料夾"
+  },
+  "应用正在退出": {
+    "en": "The app is quitting",
+    "zh-TW": "App 正在結束"
+  },
+  "连接的电脑已更换，请确认目标后重新拖入": {
+    "en": "A different computer is connected; check the target and drop the items again",
+    "zh-TW": "連線的電腦已更換，請確認目標後重新拖入"
+  },
+  "正在准备文件，请稍候": {
+    "en": "Files are being prepared; please wait",
+    "zh-TW": "正在準備檔案，請稍候"
+  },
+  "正在准备文件…": {
+    "en": "Preparing files…",
+    "zh-TW": "正在準備檔案…"
+  },
+  "连接的电脑已更换，请确认目标后重新发送": {
+    "en": "A different computer is connected; check the target and send again",
+    "zh-TW": "連線的電腦已更換，請確認目標後重新傳送"
+  },
+  "正在整理文件…": {
+    "en": "Preparing files…",
+    "zh-TW": "正在整理檔案…"
+  },
+  "已添加 {count} 项，正在通知对方接收": {
+    "en": "Added {count} item(s), notifying the other computer",
+    "zh-TW": "已加入 {count} 個項目，正在通知對方接收"
+  },
+  "已添加 {count} 项，等待对方接收": {
+    "en": "Added {count} item(s), waiting for peer to accept",
+    "zh-TW": "已加入 {count} 個項目，等待對方接收"
+  },
+  "托盘文件发送：{message}": {
+    "en": "Tray file send: {message}",
+    "zh-TW": "從圖示傳送檔案：{message}"
+  },
+  "发送面板高度无效": {
+    "en": "Invalid send panel height",
+    "zh-TW": "傳送面板高度無效"
+  },
+  "这项任务已更换，请在主界面查看": {
+    "en": "This task has changed; check it in the main window",
+    "zh-TW": "這項工作已更換，請在主視窗查看"
+  },
+  "已请求继续发送，等待对方接收": {
+    "en": "Asked to resume sending; waiting for the other computer",
+    "zh-TW": "已要求繼續傳送，等待對方接收"
+  },
+  "请选择要发送的文件或目录": {
+    "en": "Choose the files or folders to send",
+    "zh-TW": "請選擇要傳送的檔案或資料夾"
+  },
+  "选择要发送的目录": {
+    "en": "Choose folders to send",
+    "zh-TW": "選擇要傳送的資料夾"
+  },
+  "选择要发送的文件": {
+    "en": "Choose files to send",
+    "zh-TW": "選擇要傳送的檔案"
+  },
+  "已取消选择，可以继续拖入文件或目录": {
+    "en": "Selection cancelled; you can still drop files or folders",
+    "zh-TW": "已取消選擇，可以繼續拖入檔案或資料夾"
+  },
+  "文件发送需要处理": {
+    "en": "File send needs attention",
+    "zh-TW": "檔案傳送需要處理"
+  },
+  "文件已发送完成": {
+    "en": "Files sent",
+    "zh-TW": "檔案已傳送完成"
+  },
+  "文件发送已暂停": {
+    "en": "File send paused",
+    "zh-TW": "檔案傳送已暫停"
+  },
+  "文件发送已取消": {
+    "en": "File send cancelled",
+    "zh-TW": "檔案傳送已取消"
+  },
+  "文件等待对方接收": {
+    "en": "Waiting for the other computer to accept files",
+    "zh-TW": "檔案等待對方接收"
+  },
+  "文件发送中": {
+    "en": "Sending files",
+    "zh-TW": "檔案傳送中"
+  },
+  "托盘不存在": {
+    "en": "The tray does not exist",
+    "zh-TW": "系統匣不存在"
+  },
+  "系统托盘不可用": {
+    "en": "The system tray is unavailable",
+    "zh-TW": "系統匣無法使用"
+  },
+  "无法注册托盘文件拖放": {
+    "en": "Could not register file drops on the tray icon",
+    "zh-TW": "無法註冊圖示的檔案拖放"
+  },
+  "无法定位文件发送面板": {
+    "en": "Could not position the file send panel",
+    "zh-TW": "無法定位檔案傳送面板"
+  },
+  "无法接管文件发送窗口拖放：{message}": {
+    "en": "Could not take over file drops for the send window: {message}",
+    "zh-TW": "無法接管檔案傳送視窗的拖放：{message}"
+  },
+  "无法注册文件发送窗口拖放": {
+    "en": "Could not register file drops for the send window",
+    "zh-TW": "無法註冊檔案傳送視窗的拖放"
+  },
+  "文件传输：{message}": {
+    "en": "File transfer: {message}",
+    "zh-TW": "檔案傳輸：{message}"
+  },
+  "仅切换显示器模式不支持文件传输，请先恢复完整共享": {
+    "en": "Display Only mode does not support file transfer; switch back to Full Sharing first",
+    "zh-TW": "僅切換螢幕模式不支援檔案傳輸，請先恢復完整共享"
+  },
+  "请先连接已配对的电脑": {
+    "en": "Connect to the paired computer first",
+    "zh-TW": "請先連線到已配對的電腦"
+  },
+  "选择接收文件的保存位置": {
+    "en": "Choose where to save received files",
+    "zh-TW": "選擇接收檔案的儲存位置"
+  },
+  "游戏模式": {
+    "en": "Game Mode",
+    "zh-TW": "遊戲模式"
+  },
+  "游戏模式已开启": {
+    "en": "Game Mode on",
+    "zh-TW": "遊戲模式已開啟"
+  },
+  "游戏模式已关闭": {
+    "en": "Game Mode off",
+    "zh-TW": "遊戲模式已關閉"
+  },
+  "请使用安装包设置开机自启动；开发环境不会修改系统启动项": {
+    "en": "Set Launch at Login from an installed app; a development build does not change system login items",
+    "zh-TW": "請使用安裝後的 App 設定登入時自動開啟程式；開發環境不會修改系統登入項目"
+  },
+  "无法更新系统登录启动项": {
+    "en": "Could not update the system login item",
+    "zh-TW": "無法更新系統登入項目"
+  },
+  "系统登录启动项未按预期更新": {
+    "en": "The system login item was not updated as expected",
+    "zh-TW": "系統登入項目未如預期更新"
+  },
+  "启动设置保存失败，系统启动项回滚也失败，请在系统设置中检查登录启动项": {
+    "en": "Could not save the startup settings, and the system login item could not be rolled back; check login items in System Settings",
+    "zh-TW": "無法儲存啟動設定，系統登入項目也無法復原，請在系統設定中檢查登入項目"
+  },
+  "启动设置保存失败，系统启动项已恢复": {
+    "en": "Could not save the startup settings; the system login item was restored",
+    "zh-TW": "無法儲存啟動設定，系統登入項目已復原"
+  },
+  "登录启动项检测失败：{message}": {
+    "en": "Failed to check login item: {message}",
+    "zh-TW": "無法檢查登入項目：{message}"
+  },
+  "自动共享未启动：{message}；请处理后手动开始共享": {
+    "en": "Sharing did not start automatically: {message}. Resolve this, then start sharing manually",
+    "zh-TW": "未自動開始共享：{message}；請處理後手動開始共享"
+  },
+  "无法定位当前用户的 XDG 配置目录": {
+    "en": "Could not find the XDG config folder of the current user",
+    "zh-TW": "找不到目前使用者的 XDG 設定資料夾"
+  },
+  "登录启动路径不是 UTF-8": {
+    "en": "The login item path is not UTF-8",
+    "zh-TW": "登入啟動路徑不是 UTF-8"
+  },
+  "登录启动路径无效": {
+    "en": "The login item path is not valid",
+    "zh-TW": "登入啟動路徑無效"
+  },
+  "无法读取 Ubuntu 登录启动项": {
+    "en": "Could not read the Ubuntu login item",
+    "zh-TW": "無法讀取 Ubuntu 登入項目"
+  },
+  "无法关闭 Ubuntu 登录启动项": {
+    "en": "Could not disable the Ubuntu login item",
+    "zh-TW": "無法關閉 Ubuntu 登入項目"
+  },
+  "没有可发布的局域网地址": {
+    "en": "There is no LAN address to advertise",
+    "zh-TW": "沒有可公布的區域網路位址"
+  },
+  "附近的电脑": {
+    "en": "Nearby computer",
+    "zh-TW": "附近的電腦"
+  },
+  "主机名解析和设备发现未找到地址，请填写备用 IP": {
+    "en": "Neither hostname lookup nor device discovery found an address; enter a fallback IP",
+    "zh-TW": "主機名稱解析和裝置搜尋都找不到位址，請填寫備用 IP"
+  },
+  "连接地址超时": {
+    "en": "Connecting to the address timed out",
+    "zh-TW": "連線到位址逾時"
+  },
+  "无法连接提供端": {
+    "en": "Could not connect to the host",
+    "zh-TW": "無法連線到主控電腦"
+  },
+  "引擎私钥损坏": {
+    "en": "The engine private key is damaged",
+    "zh-TW": "引擎私密金鑰損壞"
+  },
+  "缺少引擎证书": {
+    "en": "The engine certificate is missing",
+    "zh-TW": "缺少引擎憑證"
+  },
+  "引擎证书损坏": {
+    "en": "The engine certificate is damaged",
+    "zh-TW": "引擎憑證損壞"
+  },
+  "无效的受控边缘布局": {
+    "en": "Invalid controlled edge layout",
+    "zh-TW": "無效的受控邊緣排列"
+  },
+  "未设置跨屏方向": {
+    "en": "No edge switching direction is set",
+    "zh-TW": "未設定切換方向"
+  },
+  "独立屏幕无需临时开放边缘": {
+    "en": "An independent display does not need a temporary open edge",
+    "zh-TW": "獨立螢幕不需要暫時開放邊緣"
+  },
+  "无法创建引擎临时目录": {
+    "en": "Could not create the engine temporary folder",
+    "zh-TW": "無法建立引擎的暫存資料夾"
+  },
+  "无法分配独立的引擎临时目录": {
+    "en": "Could not allocate a separate engine temporary folder",
+    "zh-TW": "無法配置引擎專用的暫存資料夾"
+  },
+  "检测到仍在运行的 Deskflow 引擎，已阻止开始共享。删除旧应用不会结束其进程；请先退出旧版和独立 Deskflow，无法退出时请重启电脑。未接管该引擎": {
+    "en": "A Deskflow engine is still running, so sharing was not started. Deleting an old app does not end its process; quit the old version and any standalone Deskflow first, or restart the computer if you cannot. That engine was left alone",
+    "zh-TW": "偵測到仍在執行的 Deskflow 引擎，已阻止開始共享。刪除舊 App 不會結束它的處理程序；請先結束舊版和獨立的 Deskflow，無法結束時請重新啟動電腦。未接管該引擎"
+  },
+  "无法检查已有引擎：{message}": {
+    "en": "Could not check for an existing engine: {message}",
+    "zh-TW": "無法檢查現有引擎：{message}"
+  },
+  "检查已有引擎超时": {
+    "en": "Checking for an existing engine timed out",
+    "zh-TW": "檢查現有引擎逾時"
+  },
+  "键鼠端口已被占用": {
+    "en": "The input sharing port is already in use",
+    "zh-TW": "鍵鼠連接埠已被佔用"
+  },
+  "无法启动内置键鼠引擎": {
+    "en": "Could not start the bundled input engine",
+    "zh-TW": "無法啟動內建鍵鼠引擎"
+  },
+  "无法获取键鼠引擎进程 ID": {
+    "en": "Could not get the input engine process ID",
+    "zh-TW": "無法取得鍵鼠引擎處理程序 ID"
+  },
+  "退出保护失败且无法结束引擎": {
+    "en": "Quit protection failed and the engine could not be ended",
+    "zh-TW": "結束保護失敗，且無法結束引擎"
+  },
+  "等待键鼠引擎退出失败：{message}": {
+    "en": "Waiting for the input engine to quit failed: {message}",
+    "zh-TW": "等待鍵鼠引擎結束失敗：{message}"
+  },
+  "引擎退出保护意外结束，已停止共享": {
+    "en": "The engine quit protection ended unexpectedly; sharing stopped",
+    "zh-TW": "引擎結束保護意外終止，已停止共享"
+  },
+  "引擎已退出": {
+    "en": "The engine has quit",
+    "zh-TW": "引擎已結束"
+  },
+  "引擎配置确认已断开": {
+    "en": "The engine configuration channel is closed",
+    "zh-TW": "引擎設定確認通道已中斷"
+  },
+  "等待引擎更新跨屏布局超时": {
+    "en": "Timed out waiting for the engine to update the layout",
+    "zh-TW": "等待引擎更新虛擬排列逾時"
+  },
+  "等待键鼠引擎退出失败": {
+    "en": "Waiting for the input engine to quit failed",
+    "zh-TW": "等待鍵鼠引擎結束失敗"
+  },
+  "等待引擎退出保护回收失败": {
+    "en": "Waiting for the engine quit protection to end failed",
+    "zh-TW": "等待引擎結束保護終止失敗"
+  },
+  "键鼠引擎已退出": {
+    "en": "The input engine has quit",
+    "zh-TW": "鍵鼠引擎已結束"
+  },
+  "无法重新加载键鼠布局: {value}": {
+    "en": "Could not reload the input layout: {value}",
+    "zh-TW": "無法重新載入鍵鼠排列: {value}"
+  },
+  "等待引擎退出失败": {
+    "en": "Waiting for the engine to quit failed",
+    "zh-TW": "等待引擎結束失敗"
+  },
+  "引擎仍未退出，禁止重复启动": {
+    "en": "The engine has not quit yet; it cannot be started twice",
+    "zh-TW": "引擎仍未結束，禁止重複啟動"
+  },
+  "无效的引擎进程 ID": {
+    "en": "Invalid engine process ID",
+    "zh-TW": "無效的引擎處理程序 ID"
+  },
+  "无法核验引擎进程身份": {
+    "en": "Could not verify the engine process",
+    "zh-TW": "無法核對引擎處理程序身分"
+  },
+  "引擎已结束": {
+    "en": "The engine has ended",
+    "zh-TW": "引擎已經結束"
+  },
+  "引擎不属于当前应用": {
+    "en": "The engine does not belong to this app",
+    "zh-TW": "引擎不屬於這個 App"
+  },
+  "无法启动引擎退出保护": {
+    "en": "Could not start the engine quit protection",
+    "zh-TW": "無法啟動引擎結束保護"
+  },
+  "退出保护确认通道不可用": {
+    "en": "The quit protection channel is unavailable",
+    "zh-TW": "結束保護的確認通道無法使用"
+  },
+  "引擎退出保护未就绪，禁止开始共享": {
+    "en": "The engine quit protection is not ready; sharing cannot start",
+    "zh-TW": "引擎結束保護未就緒，禁止開始共享"
+  },
+  "无效的退出保护参数": {
+    "en": "Invalid quit protection arguments",
+    "zh-TW": "無效的結束保護參數"
+  },
+  "退出保护引擎身份不匹配": {
+    "en": "The quit protection does not match the engine process",
+    "zh-TW": "結束保護引擎身分不相符"
+  },
+  "当前键鼠共享仅支持 Ubuntu X11 会话；请注销并在登录界面选择 Ubuntu on Xorg。Wayland 可使用仅切换显示器模式，但暂不支持键鼠共享": {
+    "en": "Input sharing supports only Ubuntu X11 sessions. Log out and choose Ubuntu on Xorg at the login screen. Wayland can use Display Only mode but does not support input sharing yet",
+    "zh-TW": "目前鍵鼠共享只支援 Ubuntu X11 工作階段；請登出並在登入畫面選擇 Ubuntu on Xorg。Wayland 可使用僅切換螢幕模式，但暫不支援鍵鼠共享"
+  },
+  "无法读取 Linux DRM 显示设备": {
+    "en": "Could not read the Linux DRM display devices",
+    "zh-TW": "無法讀取 Linux DRM 顯示裝置"
+  },
+  "所选显示器已断开或接口发生变化，请重新扫描": {
+    "en": "The selected display is disconnected or its port changed; scan again",
+    "zh-TW": "所選螢幕已中斷連線或連接埠有變化，請重新掃描"
+  },
+  "该接口未提供 I²C/DDC 通道；请检查显卡驱动、扩展坞及接线": {
+    "en": "This port has no I²C/DDC channel; check the graphics driver, dock and cable",
+    "zh-TW": "這個連接埠沒有提供 I²C/DDC 通道；請檢查顯示卡驅動程式、擴充座及接線"
+  },
+  "未安装 ddcutil，请运行 sudo apt install ddcutil": {
+    "en": "ddcutil is not installed; run sudo apt install ddcutil",
+    "zh-TW": "未安裝 ddcutil，請執行 sudo apt install ddcutil"
+  },
+  "DDC 操作失败：{message}；请确认显示器开启 DDC/CI，i2c-dev 已加载且当前用户可访问 /dev/i2c-*（通常需加入 i2c 组并重新登录）；应用不会请求 root 权限": {
+    "en": "DDC operation failed: {message}. Make sure DDC/CI is enabled on the display, i2c-dev is loaded and the current user can access /dev/i2c-* (usually by joining the i2c group and logging in again); the app never asks for root",
+    "zh-TW": "DDC 操作失敗：{message}；請確認螢幕已開啟 DDC/CI、i2c-dev 已載入，且目前使用者可存取 /dev/i2c-*（通常需加入 i2c 群組並重新登入）；App 不會要求 root 權限"
+  },
+  "显示输出标识无效": {
+    "en": "Invalid display output ID",
+    "zh-TW": "顯示輸出識別碼無效"
+  },
+  "自动选源兜底需要两端联网共享": {
+    "en": "Signal Switch needs both computers to share over the network",
+    "zh-TW": "Signal Switch 需要兩台電腦連網共享"
+  },
+  "自动选源兜底仅允许按钮或托盘菜单切换画面": {
+    "en": "Signal Switch allows switching the picture only with the buttons or the tray menu",
+    "zh-TW": "Signal Switch 只允許用按鈕或圖示選單切換畫面"
+  },
+  "由对端代理 DDC 切屏仅支持完整共享模式": {
+    "en": "Peer DDC Proxy switching is only available in Full Sharing mode",
+    "zh-TW": "由另一台電腦代理 DDC 切換僅支援完整共享模式"
+  },
+  "设备名称无效": {
+    "en": "Invalid device name",
+    "zh-TW": "裝置名稱無效"
+  },
+  "键鼠角色无效": {
+    "en": "Invalid input role",
+    "zh-TW": "鍵鼠角色無效"
+  },
+  "提供端地址无效": {
+    "en": "Invalid host address",
+    "zh-TW": "主控電腦的位址無效"
+  },
+  "备用 IP 最多填写 8 个": {
+    "en": "Enter at most 8 fallback IPs",
+    "zh-TW": "備用 IP 最多填寫 8 個"
+  },
+  "端口无效或重复": {
+    "en": "A port is invalid or used twice",
+    "zh-TW": "連接埠無效或重複"
+  },
+  "显示器或引擎路径无效": {
+    "en": "Invalid display or engine path",
+    "zh-TW": "螢幕或引擎路徑無效"
+  },
+  "两端输入源不能相同": {
+    "en": "The two computers cannot use the same input source",
+    "zh-TW": "兩台電腦的輸入源不能相同"
+  },
+  "剪贴板大小无效": {
+    "en": "Invalid clipboard size",
+    "zh-TW": "剪貼簿大小無效"
+  },
+  "边界锁定快捷键格式无效": {
+    "en": "The edge lock hotkey is not valid",
+    "zh-TW": "邊界鎖定快捷鍵格式無效"
+  },
+  "边界锁定快捷键与锁定 Windows 接收端的快捷键相同，请选择其他组合": {
+    "en": "The edge lock hotkey is the same as the hotkey that locks the Windows receiver. Choose another combination",
+    "zh-TW": "邊界鎖定快捷鍵與鎖定被控 Windows 電腦的快捷鍵相同，請選擇其他組合"
+  },
+  "游戏模式快捷键无效": {
+    "en": "The Game Mode hotkey is not valid",
+    "zh-TW": "遊戲模式快捷鍵無效"
+  },
+  "游戏模式和边界锁定的快捷键不能相同": {
+    "en": "Game Mode and Edge Lock cannot use the same hotkey",
+    "zh-TW": "遊戲模式和邊界鎖定的快捷鍵不能相同"
+  },
+  "布局无效": {
+    "en": "Invalid layout",
+    "zh-TW": "排列無效"
+  },
+  "画面模式无效": {
+    "en": "Invalid picture mode",
+    "zh-TW": "畫面模式無效"
+  },
+  "独立屏幕无效": {
+    "en": "Invalid independent display",
+    "zh-TW": "獨立螢幕無效"
+  },
+  "边缘停留时间无效": {
+    "en": "Invalid edge dwell time",
+    "zh-TW": "邊緣停留時間無效"
+  },
+  "当前系统暂不支持 input-alt，请选择标准输入控制": {
+    "en": "This system does not support input-alt; choose Standard Input Control",
+    "zh-TW": "目前系統暫不支援 input-alt，請選擇標準輸入控制"
+  },
+  "请先配置显示器和两端输入源": {
+    "en": "Set up the display and both input sources first",
+    "zh-TW": "請先設定螢幕和兩台電腦的輸入源"
+  },
+  "请先配置自动选源使用的本机显示输出": {
+    "en": "Set up the local display output for Signal Switch first",
+    "zh-TW": "請先設定 Signal Switch 使用的本機顯示輸出"
+  },
+  "自动选源兜底暂只支持 macOS 和 Windows": {
+    "en": "Signal Switch supports only macOS and Windows",
+    "zh-TW": "Signal Switch 目前只支援 macOS 和 Windows"
+  },
+  "当前支持 macOS、Windows 和 Ubuntu Linux": {
+    "en": "Supported systems are macOS, Windows and Ubuntu Linux",
+    "zh-TW": "目前支援 macOS、Windows 和 Ubuntu Linux"
+  },
+  "F12 是 Windows 保留键，请选择其他组合": {
+    "en": "F12 is reserved by Windows; choose another combination",
+    "zh-TW": "F12 是 Windows 保留鍵，請選擇其他組合"
+  },
+  "对端应用版本无效": {
+    "en": "The app version of the other computer is not valid",
+    "zh-TW": "另一台電腦的 App 版本無效"
+  },
+  "两端应用版本不一致（本机 {value}，对端 {message}），已阻止启动键鼠引擎；请先停止两端共享并更新到相同版本": {
+    "en": "The two computers run different app versions (this one {value}, the other one {message}), so the input engine was not started. Stop sharing on both and update them to the same version",
+    "zh-TW": "兩台電腦的 App 版本不一致（本機 {value}，另一台電腦 {message}），已阻止啟動鍵鼠引擎；請先停止兩台電腦的共享並更新到相同版本"
+  },
+  "旧版，未提供版本号": {
+    "en": "an old version without a version number",
+    "zh-TW": "舊版，未提供版本號"
+  },
+  "对端平台或角色无效": {
+    "en": "The platform or role of the other computer is not valid",
+    "zh-TW": "另一台電腦的平台或角色無效"
+  },
+  "对端协议或证书身份无效": {
+    "en": "The protocol or certificate of the other computer is not valid",
+    "zh-TW": "另一台電腦的通訊協定或憑證身分無效"
+  },
+  "对端自动选源协议无效": {
+    "en": "The Signal Switch protocol of the other computer is not valid",
+    "zh-TW": "另一台電腦的 Signal Switch 通訊協定無效"
+  },
+  "无法启动显示输出恢复保护": {
+    "en": "Could not start the display output protection",
+    "zh-TW": "無法啟動顯示輸出的恢復保護"
+  },
+  "恢复保护确认通道不可用": {
+    "en": "The output protection channel is unavailable",
+    "zh-TW": "恢復保護的確認通道無法使用"
+  },
+  "显示输出恢复保护已结束，输出将自动恢复": {
+    "en": "The display output protection has ended; the output will be restored automatically",
+    "zh-TW": "顯示輸出恢復保護已結束，輸出將自動恢復"
+  },
+  "恢复保护响应过大": {
+    "en": "The output protection response is too large",
+    "zh-TW": "恢復保護回應過大"
+  },
+  "显示输出恢复保护响应超时": {
+    "en": "The display output protection did not respond in time",
+    "zh-TW": "顯示輸出恢復保護回應逾時"
+  },
+  "恢复保护响应与指令不匹配，输出可能已自动恢复，请重新切换": {
+    "en": "The output protection response does not match the command. The output may have been restored automatically; switch again",
+    "zh-TW": "恢復保護的回應與指令不相符，輸出可能已自動恢復，請重新切換"
+  },
+  "显示输出操作失败": {
+    "en": "The display output operation failed",
+    "zh-TW": "顯示輸出操作失敗"
+  },
+  "显示输出尚未恢复，请先重试恢复输出": {
+    "en": "The display output is not restored yet; retry restoring it first",
+    "zh-TW": "顯示輸出尚未恢復，請先重試恢復輸出"
+  },
+  "输出已自动恢复，请重新切换": {
+    "en": "The output was restored automatically; switch again",
+    "zh-TW": "輸出已自動恢復，請重新切換"
+  },
+  "恢复保护通道已关闭": {
+    "en": "The output protection channel is closed",
+    "zh-TW": "恢復保護通道已關閉"
+  },
+  "无效的显示输出恢复参数": {
+    "en": "Invalid display output restore arguments",
+    "zh-TW": "無效的顯示輸出恢復參數"
+  },
+  "无效的恢复保护指令": {
+    "en": "Invalid output protection command",
+    "zh-TW": "無效的恢復保護指令"
+  },
+  "没有待确认的切换": {
+    "en": "There is no switch to confirm",
+    "zh-TW": "沒有待確認的切換"
+  },
+  "不支持的恢复保护指令": {
+    "en": "Unsupported output protection command",
+    "zh-TW": "不支援的恢復保護指令"
+  },
+  "显示输出尚未恢复，只能重试恢复": {
+    "en": "The display output is not restored yet; only restoring it can be retried",
+    "zh-TW": "顯示輸出尚未恢復，只能重試恢復"
+  },
+  "原生调用超时：{invocation}": {
+    "en": "The system call timed out: {invocation}",
+    "zh-TW": "系統呼叫逾時：{invocation}"
+  },
+  "无法启动原生工具：{invocation}；{message}": {
+    "en": "Could not start the system tool: {invocation}; {message}",
+    "zh-TW": "無法啟動系統工具：{invocation}；{message}"
+  },
+  "原生调用失败：{invocation}；退出状态={value}；stderr={message}；stdout={message2}": {
+    "en": "The system call failed: {invocation}; exit status={value}; stderr={message}; stdout={message2}",
+    "zh-TW": "系統呼叫失敗：{invocation}；結束狀態={value}；stderr={message}；stdout={message2}"
+  },
+  "原生返回数据过大": {
+    "en": "The system call returned too much data",
+    "zh-TW": "系統呼叫傳回的資料過大"
+  },
+  "无原生输出通道": {
+    "en": "The system tool has no output channel",
+    "zh-TW": "系統工具沒有輸出通道"
+  },
+  "原生调用超时或已取消：{invocation}": {
+    "en": "The system call timed out or was cancelled: {invocation}",
+    "zh-TW": "系統呼叫逾時或已取消：{invocation}"
+  },
+  "无原生输入通道": {
+    "en": "The system tool has no input channel",
+    "zh-TW": "系統工具沒有輸入通道"
+  },
+  "原生响应序号不匹配": {
+    "en": "The system response has an unexpected sequence number",
+    "zh-TW": "系統回應的序號不相符"
+  },
+  "原生调用失败：Windows 操作={action}；{message}": {
+    "en": "The system call failed: Windows action={action}; {message}",
+    "zh-TW": "系統呼叫失敗：Windows 操作={action}；{message}"
+  },
+  "原生桥超时，已清理": {
+    "en": "The system bridge timed out and was cleaned up",
+    "zh-TW": "系統橋接逾時，已清理"
+  },
+  "Windows 未接受锁屏请求：{value}": {
+    "en": "Windows did not accept the lock request: {value}",
+    "zh-TW": "Windows 未接受鎖定螢幕的要求：{value}"
+  },
+  "仅支持锁定 Windows 接收端": {
+    "en": "Only a Windows client can be locked",
+    "zh-TW": "只支援鎖定被控的 Windows 電腦"
+  },
+  "当前系统不支持 DDC": {
+    "en": "This system does not support DDC",
+    "zh-TW": "目前系統不支援 DDC"
+  },
+  "当前系统暂不支持 input-alt，请选择标准输入控制；Mac 的兼容数值不能直接用于此系统": {
+    "en": "This system does not support input-alt; choose Standard Input Control. Compatible values from a Mac cannot be used here",
+    "zh-TW": "目前系統暫不支援 input-alt，請選擇標準輸入控制；Mac 的相容數值不能直接用於此系統"
+  },
+  "显示器标识无效": {
+    "en": "Invalid display ID",
+    "zh-TW": "螢幕識別碼無效"
+  },
+  "输入源写入超时": {
+    "en": "Writing the input source timed out",
+    "zh-TW": "輸入源寫入逾時"
+  },
+  "当前系统暂不支持读取 input-alt": {
+    "en": "This system cannot read input-alt",
+    "zh-TW": "目前系統暫不支援讀取 input-alt"
+  },
+  "读取显示器输入源超时": {
+    "en": "Reading the display input timed out",
+    "zh-TW": "讀取螢幕輸入源逾時"
+  },
+  "当前系统不支持此项键鼠诊断": {
+    "en": "This system does not support this input diagnosis",
+    "zh-TW": "目前系統不支援此項鍵鼠診斷"
+  },
+  "共享运行时，当前系统只能用快捷键更改边界锁定": {
+    "en": "While sharing, this system can only change the edge lock with the hotkey",
+    "zh-TW": "共享執行時，目前系統只能用快捷鍵更改邊界鎖定"
+  },
+  "只有 Mac 支持游戏模式": {
+    "en": "Game Mode is available only on a Mac",
+    "zh-TW": "只有 Mac 支援遊戲模式"
+  },
+  "坐标无效": {
+    "en": "Invalid coordinates",
+    "zh-TW": "座標無效"
+  },
+  "未提供输出": {
+    "en": "no output",
+    "zh-TW": "沒有輸出"
+  },
+  "原生自动选源当前仅支持 macOS": {
+    "en": "Native Signal Switch supports only macOS",
+    "zh-TW": "原生 Signal Switch 目前只支援 macOS"
+  },
+  "请选择外接屏 UUID": {
+    "en": "Choose an external display UUID",
+    "zh-TW": "請選擇外接螢幕 UUID"
+  },
+  "当前系统暂不支持自动选源兜底": {
+    "en": "This system does not support Signal Switch",
+    "zh-TW": "目前系統暫不支援 Signal Switch"
+  },
+  "跨屏位置无效": {
+    "en": "Invalid edge position",
+    "zh-TW": "邊緣位置無效"
+  },
+  "找不到跨屏边缘": {
+    "en": "Could not find the screen edge",
+    "zh-TW": "找不到切換邊緣"
+  },
+  "找不到跨屏边缘所在屏幕": {
+    "en": "Could not find the display with the screen edge",
+    "zh-TW": "找不到切換邊緣所在螢幕"
+  },
+  "屏幕尺寸不足以触发边缘跨屏": {
+    "en": "The display is too small for edge switching",
+    "zh-TW": "螢幕尺寸不足以觸發螢幕邊緣切換"
+  },
+  "找不到跨屏落点": {
+    "en": "Could not find where the pointer should land",
+    "zh-TW": "找不到切換後的游標位置"
+  },
+  "无法获取鼠标坐标": {
+    "en": "Could not read the pointer position",
+    "zh-TW": "無法取得滑鼠座標"
+  },
+  "无法定位 Windows 鼠标": {
+    "en": "Could not move the Windows pointer",
+    "zh-TW": "無法移動 Windows 游標"
+  },
+  "Windows 内部切换快捷键被拒绝（accepted={accepted}/2）：{err}": {
+    "en": "Windows rejected the internal switch key press (accepted={accepted}/2): {err}",
+    "zh-TW": "Windows 拒絕了內部切換按鍵（accepted={accepted}/2）：{err}"
+  },
+  "无法读取 X11 鼠标位置": {
+    "en": "Could not read the X11 pointer position",
+    "zh-TW": "無法讀取 X11 游標位置"
+  },
+  "无法读取当前 X11 屏幕的鼠标位置": {
+    "en": "Could not read the pointer position on the current X11 screen",
+    "zh-TW": "無法讀取目前 X11 螢幕的游標位置"
+  },
+  "不支持的系统": {
+    "en": "Unsupported system",
+    "zh-TW": "不支援的系統"
+  },
+  "需要辅助功能权限才能定位鼠标": {
+    "en": "Accessibility permission is needed to move the pointer",
+    "zh-TW": "需要輔助使用權限才能移動游標"
+  },
+  "无法创建鼠标事件源": {
+    "en": "Could not create a mouse event source",
+    "zh-TW": "無法建立滑鼠事件源"
+  },
+  "无法定位鼠标：{result}": {
+    "en": "Could not move the pointer: {result}",
+    "zh-TW": "無法移動游標：{result}"
+  },
+  "无法创建鼠标位置事件": {
+    "en": "Could not create a mouse position event",
+    "zh-TW": "無法建立滑鼠位置事件"
+  },
+  "没有可用屏幕": {
+    "en": "No display is available",
+    "zh-TW": "沒有可用螢幕"
+  },
+  "屏幕尺寸无效": {
+    "en": "Invalid display size",
+    "zh-TW": "螢幕尺寸無效"
+  },
+  "共享会话已结束": {
+    "en": "Sharing session ended",
+    "zh-TW": "共享已結束"
+  },
+  "配对码格式无效": {
+    "en": "The pairing code format is not valid",
+    "zh-TW": "配對碼格式無效"
+  },
+  "配对码长度无效": {
+    "en": "The pairing code length is not valid",
+    "zh-TW": "配對碼長度無效"
+  },
+  "握手随机数无效": {
+    "en": "The handshake random value is not valid",
+    "zh-TW": "交握的隨機值無效"
+  },
+  "密钥派生失败": {
+    "en": "Key derivation failed",
+    "zh-TW": "金鑰衍生失敗"
+  },
+  "控制消息过大": {
+    "en": "The control message is too large",
+    "zh-TW": "控制訊息過大"
+  },
+  "加密失败": {
+    "en": "Encryption failed",
+    "zh-TW": "加密失敗"
+  },
+  "消息序号耗尽": {
+    "en": "Message sequence numbers are used up",
+    "zh-TW": "訊息序號用盡"
+  },
+  "控制消息序号不匹配": {
+    "en": "The control message has an unexpected sequence number",
+    "zh-TW": "控制訊息序號不相符"
+  },
+  "认证标记无效": {
+    "en": "The authentication tag is not valid",
+    "zh-TW": "驗證標記無效"
+  },
+  "配对认证失败": {
+    "en": "Pairing authentication failed",
+    "zh-TW": "配對驗證失敗"
+  },
+  "对端已断开": {
+    "en": "Peer disconnected",
+    "zh-TW": "另一台電腦已中斷連線"
+  },
+  "控制协议不兼容": {
+    "en": "The control protocol is not compatible",
+    "zh-TW": "控制通訊協定不相容"
+  },
+  "缺少随机数": {
+    "en": "The random value is missing",
+    "zh-TW": "缺少隨機值"
+  },
+  "握手格式无效": {
+    "en": "The handshake format is not valid",
+    "zh-TW": "交握格式無效"
+  },
+  "短配对码已过期，请在提供端刷新后重试": {
+    "en": "6-digit pairing code expired; refresh it on the host and retry",
+    "zh-TW": "短配對碼已過期，請在主控電腦重新整理後重試"
+  },
+  "短配对码验证失败，请刷新后重试": {
+    "en": "The 6-digit pairing code could not be verified; refresh it and retry",
+    "zh-TW": "短配對碼驗證失敗，請重新整理後重試"
+  },
+  "短配对码错误或已失效，请核对提供端显示的 6 位数字": {
+    "en": "Incorrect or expired 6-digit pairing code; check the code shown on the host",
+    "zh-TW": "短配對碼錯誤或已失效，請核對主控電腦顯示的 6 位數字"
+  },
+  "配对密钥下发格式无效": {
+    "en": "The pairing key that was received has an invalid format",
+    "zh-TW": "收到的配對金鑰格式無效"
+  },
+  "未收到长期配对密钥": {
+    "en": "No long-term pairing key was received",
+    "zh-TW": "未收到長期配對金鑰"
+  },
+  "启动检查：{message}": {
+    "en": "Startup check: {message}",
+    "zh-TW": "啟動檢查：{message}"
+  },
+  "开始共享前请先停止旧版或独立 Deskflow 的共享。": {
+    "en": "Please stop any legacy or standalone Deskflow instance before starting sharing.",
+    "zh-TW": "開始共享前請先停止舊版或獨立 Deskflow 的共享。"
+  },
+  "尚未识别对端设备": {
+    "en": "The other computer is not identified yet",
+    "zh-TW": "尚未識別另一台電腦"
+  },
+  "配对连接已断开": {
+    "en": "The paired connection is closed",
+    "zh-TW": "配對連線已中斷"
+  },
+  "本地任务已取消，但未能确认对端任务已停止，请重试": {
+    "en": "The local task was cancelled, but it is not confirmed that the other computer stopped; please retry",
+    "zh-TW": "本機的工作已取消，但未能確認另一台電腦的工作已停止，請重試"
+  },
+  "外部引擎路径无效": {
+    "en": "The external engine path is not valid",
+    "zh-TW": "外部引擎路徑無效"
+  },
+  "请先停止共享，再修改配置": {
+    "en": "Stop sharing before changing the settings",
+    "zh-TW": "請先停止共享，再修改設定"
+  },
+  "设置已保存": {
+    "en": "Settings saved",
+    "zh-TW": "設定已儲存"
+  },
+  "正在切换或恢复输出，请稍后扫描": {
+    "en": "Switching or restoring outputs; scan again shortly",
+    "zh-TW": "正在切換或恢復輸出，請稍後掃描"
+  },
+  "请停止共享后扫描另一种切屏方式": {
+    "en": "Stop sharing to scan for another switching method",
+    "zh-TW": "請停止共享後再掃描另一種切換方式"
+  },
+  "仅切换显示器模式无需设备发现": {
+    "en": "Display Only mode does not need device discovery",
+    "zh-TW": "僅切換螢幕模式不需要搜尋裝置"
+  },
+  "已导入旧版配置；0.2 使用独立身份，请重新配对。旧版文件未修改。": {
+    "en": "The old configuration was imported. Version 0.2 uses its own identity, so pair again. The old files were not changed.",
+    "zh-TW": "已匯入舊版設定；0.2 使用獨立身分，請重新配對。舊版檔案未修改。"
+  },
+  "共享已经启动": {
+    "en": "Sharing has already started",
+    "zh-TW": "共享已經啟動"
+  },
+  "安全桌面模式仅支持内置引擎": {
+    "en": "Secure Desktop mode supports only the bundled engine",
+    "zh-TW": "安全桌面模式僅支援內建引擎"
+  },
+  "后台服务未安装或需要更新，请在共享设置中安装/更新服务": {
+    "en": "The background service is not installed or needs an update; install or update it in Sharing Settings",
+    "zh-TW": "背景服務未安裝或需要更新，請在共享設定中安裝/更新服務"
+  },
+  "原生显示器桥未准备，请检查安装包": {
+    "en": "The display control component is not ready; check the app package",
+    "zh-TW": "螢幕控制元件尚未準備好，請檢查安裝套件"
+  },
+  "请先在系统设置中授予 Deskflow DDC 辅助功能权限，再点击检测": {
+    "en": "Grant Deskflow DDC the Accessibility permission in System Settings, then check again",
+    "zh-TW": "請先在系統設定中授予 Deskflow DDC 輔助使用權限，再按一下檢查"
+  },
+  "旧版 Windows 独立屏幕设置使用临时句柄，请在共享设置中重新选择独立屏幕并保存": {
+    "en": "The independent display saved by an old Windows version used a temporary ID; choose it again in Sharing Settings and save",
+    "zh-TW": "舊版 Windows 的獨立螢幕設定使用暫時識別碼，請在共享設定中重新選擇獨立螢幕並儲存"
+  },
+  "所选独立屏幕已断开，请重新选择": {
+    "en": "The selected independent display is disconnected; choose another one",
+    "zh-TW": "所選獨立螢幕已中斷連線，請重新選擇"
+  },
+  "首次连接请填写提供端配对码": {
+    "en": "Enter the host pairing code for the first connection",
+    "zh-TW": "首次連線請填寫主控電腦的配對碼"
+  },
+  "请选择发现的电脑，或填写主机名和备用 IP": {
+    "en": "Choose a discovered computer, or enter a hostname and a fallback IP",
+    "zh-TW": "請選擇找到的電腦，或填寫主機名稱和備用 IP"
+  },
+  "控制端口已被占用": {
+    "en": "The control port is already in use",
+    "zh-TW": "控制連接埠已被佔用"
+  },
+  "设备发现不可用，仍可使用主机名或 IP：{message}": {
+    "en": "Device discovery unavailable (hostname or IP still works): {message}",
+    "zh-TW": "無法搜尋裝置，仍可使用主機名稱或 IP：{message}"
+  },
+  "广播设备失败：{message}": {
+    "en": "Failed to advertise device: {message}",
+    "zh-TW": "無法公布裝置：{message}"
+  },
+  "等待另一台电脑连接；保留停止前的外接屏画面来源": {
+    "en": "Waiting for the other computer; the display source from before the stop is kept",
+    "zh-TW": "正在等待另一台電腦連線；保留停止前外接螢幕的訊號來源"
+  },
+  "等待另一台电脑连接；请保持提供端画面可见": {
+    "en": "Waiting for the other computer; keep the host picture visible",
+    "zh-TW": "正在等待另一台電腦連線；請讓主控電腦的畫面保持可見"
+  },
+  "正在解析提供端地址并尝试连接": {
+    "en": "Resolving the host address and trying to connect",
+    "zh-TW": "正在解析主控電腦的位址並嘗試連線"
+  },
+  "等待网络监听退出失败": {
+    "en": "Waiting for the network listener to stop failed",
+    "zh-TW": "等待網路接聽停止失敗"
+  },
+  "停止键鼠引擎失败": {
+    "en": "Could not stop the input engine",
+    "zh-TW": "停止鍵鼠引擎失敗"
+  },
+  "两台电脑必须选择不同的键鼠角色": {
+    "en": "The two computers must use different input roles",
+    "zh-TW": "兩台電腦必須選擇不同的鍵鼠角色"
+  },
+  "对端身份已变化，请停止共享并重新配对": {
+    "en": "The identity of the other computer has changed; stop sharing and pair again",
+    "zh-TW": "另一台電腦的身分已變更，請停止共享並重新配對"
+  },
+  "两端都选择了“由对端代理 DDC 切屏”，至少需要一端启用 DDC/CI 切屏": {
+    "en": "Both computers selected Peer DDC Proxy; at least one side must use DDC/CI",
+    "zh-TW": "兩台電腦都選擇了「由另一台電腦代理 DDC 切換」，至少需要一台啟用 DDC/CI 切換"
+  },
+  "“由对端代理 DDC 切屏”要求对端启用 DDC/CI 切屏，不能与 Signal Switch 信号切屏搭配使用": {
+    "en": "Peer DDC Proxy requires the peer to use DDC/CI and cannot be paired with Signal Switch",
+    "zh-TW": "「由另一台電腦代理 DDC 切換」要求另一台電腦啟用 DDC/CI 切換，不能與 Signal Switch 搭配使用"
+  },
+  "对端不支持自动选源兜底，请更新两端应用": {
+    "en": "The other computer does not support Signal Switch; update the app on both computers",
+    "zh-TW": "另一台電腦不支援 Signal Switch，請更新兩台電腦的 App"
+  },
+  "有一端使用自动选源兜底，画面只能手动切换；请在键鼠提供端的跨屏设置中选择“画面仅手动切换，边缘只转移键鼠”，保存后重新开始共享": {
+    "en": "One computer uses Signal Switch, so the display can only be switched manually. On the host, choose \"Manual display switch only — edge moves keyboard & mouse\" in the edge switching settings, save, then start sharing again",
+    "zh-TW": "有一台電腦使用 Signal Switch，畫面只能手動切換；請在主控電腦的螢幕邊緣設定中選擇「畫面只能手動切換，越過邊緣時只移交鍵鼠」，儲存後重新開始共享"
+  },
+  "两端输入源映射不对应": {
+    "en": "The input source mappings of the two computers do not match",
+    "zh-TW": "兩台電腦的輸入源對應不一致"
+  },
+  "正在同步剪贴板文件「{label}」（{pct}% · {value}）": {
+    "en": "Syncing clipboard file \"{label}\" ({pct}% · {value})",
+    "zh-TW": "正在同步剪貼簿檔案「{label}」（{pct}% · {value}）"
+  },
+  "已取消当前剪贴板文件同步": {
+    "en": "Cancelled current clipboard file sync",
+    "zh-TW": "已取消目前剪貼簿檔案同步"
+  },
+  "当前未启用跨设备剪贴板文件同步": {
+    "en": "Clipboard file sync between devices is not enabled",
+    "zh-TW": "目前未啟用跨裝置剪貼簿檔案同步"
+  },
+  "剪贴板文件已过期或被替换": {
+    "en": "The clipboard files have expired or been replaced",
+    "zh-TW": "剪貼簿檔案已過期或已被取代"
+  },
+  "剪贴板文件超过自动同步上限": {
+    "en": "The clipboard files exceed the automatic sync limit",
+    "zh-TW": "剪貼簿檔案超過自動同步上限"
+  },
+  "剪贴板文件清单不可用": {
+    "en": "The clipboard file list is unavailable",
+    "zh-TW": "剪貼簿檔案清單不可用"
+  },
+  "对端剪贴板文件「{label}」（{value}）超过自动同步上限（{value2}），请通过文件发送传输": {
+    "en": "Clipboard file \"{label}\" ({value}) from the other computer exceeds the automatic sync limit ({value2}); use File Send instead",
+    "zh-TW": "另一台電腦的剪貼簿檔案「{label}」（{value}）超過自動同步上限（{value2}），請改用檔案傳送"
+  },
+  "正在同步剪贴板文件「{label}」（{value}），完成后可粘贴": {
+    "en": "Syncing clipboard file \"{label}\" ({value}); you can paste once it finishes",
+    "zh-TW": "正在同步剪貼簿檔案「{label}」（{value}），完成後可貼上"
+  },
+  "剪贴板文件「{label}」同步失败，请重试或改用文件发送": {
+    "en": "Clipboard file \"{label}\" failed to sync; retry or use File Send",
+    "zh-TW": "剪貼簿檔案「{label}」同步失敗，請重試或改用檔案傳送"
+  },
+  "剪贴板文件「{label}」已就绪，现在可以粘贴": {
+    "en": "Clipboard file \"{label}\" is ready to paste",
+    "zh-TW": "剪貼簿檔案「{label}」已就緒，現在可以貼上"
+  },
+  "双向设备识别超时": {
+    "en": "Identifying both devices timed out",
+    "zh-TW": "兩台裝置互相識別逾時"
+  },
+  "设备识别通道已关闭": {
+    "en": "The device identification channel is closed",
+    "zh-TW": "裝置識別通道已關閉"
+  },
+  "双向设备识别未完成": {
+    "en": "The devices did not finish identifying each other",
+    "zh-TW": "兩台裝置尚未完成互相識別"
+  },
+  "来自 {address} 的连接结束：{message}": {
+    "en": "Connection from {address} closed: {message}",
+    "zh-TW": "來自 {address} 的連線已結束：{message}"
+  },
+  "控制监听失败：{message}": {
+    "en": "Control listener failed: {message}",
+    "zh-TW": "無法接聽控制連線：{message}"
+  },
+  "连接 {value}（{value2}）结束：{message}": {
+    "en": "Connection to {value} ({value2}) closed: {message}",
+    "zh-TW": "與 {value}（{value2}）的連線已結束：{message}"
+  },
+  "独立屏幕暂不可用，等待恢复后自动重连": {
+    "en": "Independent screen temporarily unavailable; will reconnect automatically once restored",
+    "zh-TW": "獨立螢幕暫時無法使用，恢復後會自動重新連線"
+  },
+  "共享已停止": {
+    "en": "Sharing stopped",
+    "zh-TW": "共享已停止"
+  },
+  "显示连接正在恢复，重新尝试配对": {
+    "en": "Display connection is recovering; retrying pairing",
+    "zh-TW": "顯示連線正在恢復，會重新嘗試配對"
+  },
+  "配对超时": {
+    "en": "Pairing timed out",
+    "zh-TW": "配對逾時"
+  },
+  "已通过 6 位短配对码完成新设备认证并下发加密密钥": {
+    "en": "Authenticated new device via 6-digit pairing code and provisioned long-term encryption key",
+    "zh-TW": "已透過 6 位數短配對碼完成新裝置驗證，並發送加密金鑰"
+  },
+  "短配对码连续输错 5 次，已自动作废并重新生成": {
+    "en": "6-digit pairing code failed 5 times in a row; invalidated and regenerated automatically",
+    "zh-TW": "短配對碼連續輸錯 5 次，已自動作廢並重新產生"
+  },
+  "短配对码错误，请核对提供端显示的 6 位数字": {
+    "en": "Incorrect 6-digit pairing code; check the code shown on the host",
+    "zh-TW": "短配對碼錯誤，請核對主控電腦顯示的 6 位數字"
+  },
+  "正在切换或等待显示器稳定，请稍后重试": {
+    "en": "Switching or waiting for monitor to settle; please retry shortly",
+    "zh-TW": "正在切換或等待螢幕穩定，請稍後重試"
+  },
+  "双向设备识别不一致": {
+    "en": "The devices identified each other inconsistently",
+    "zh-TW": "兩台裝置互相識別的結果不一致"
+  },
+  "已与 {value} 建立加密连接": {
+    "en": "Encrypted connection established with {value}",
+    "zh-TW": "已與 {value} 建立加密連線"
+  },
+  "对端连接已断开": {
+    "en": "Peer connection closed",
+    "zh-TW": "另一台電腦的連線已中斷"
+  },
+  "连接检查通道已关闭": {
+    "en": "The connection check channel is closed",
+    "zh-TW": "連線檢查通道已關閉"
+  },
+  "共享结束后恢复显示输出失败：{message}": {
+    "en": "Failed to restore display output after stopping: {message}",
+    "zh-TW": "共享結束後無法恢復顯示輸出：{message}"
+  },
+  "对端身份消息不兼容（可能是版本差异导致，如不支持新的切屏方式），请将两端更新到相同版本": {
+    "en": "Incompatible peer identity message (likely a version mismatch with a newer display switching mode); please update both computers to the same version",
+    "zh-TW": "另一台電腦的身分訊息不相容（可能是版本不同，例如不支援新的切換方式），請將兩台電腦更新到相同版本"
+  },
+  "已完成设备识别": {
+    "en": "Device identification finished",
+    "zh-TW": "已完成裝置識別"
+  },
+  "对端未声明文件传输协议": {
+    "en": "The other computer did not announce a file transfer protocol",
+    "zh-TW": "另一台電腦未聲明檔案傳輸通訊協定"
+  },
+  "对端未声明剪贴板文件同步协议": {
+    "en": "The other computer did not announce a clipboard file sync protocol",
+    "zh-TW": "另一台電腦未聲明剪貼簿檔案同步通訊協定"
+  },
+  "只有提供端可以协调来源检测": {
+    "en": "Only the host can coordinate source detection",
+    "zh-TW": "只有主控電腦可以協調來源偵測"
+  },
+  "只允许提供端锁定 Windows 接收端": {
+    "en": "Only the host can lock the Windows client",
+    "zh-TW": "只允許主控電腦鎖定被控的 Windows 電腦"
+  },
+  "共享引擎尚未就绪": {
+    "en": "The sharing engine is not ready",
+    "zh-TW": "共享引擎尚未就緒"
+  },
+  "锁屏参数无效": {
+    "en": "Invalid lock arguments",
+    "zh-TW": "鎖定螢幕參數無效"
+  },
+  "不允许的显示输出请求": {
+    "en": "Display output request not allowed",
+    "zh-TW": "不允許的顯示輸出要求"
+  },
+  "显示输出指令无效": {
+    "en": "Invalid display output command",
+    "zh-TW": "顯示輸出指令無效"
+  },
+  "不允许的显示输出恢复请求": {
+    "en": "Display output restore request not allowed",
+    "zh-TW": "不允許的顯示輸出恢復要求"
+  },
+  "自动选源模式不读取 DDC 输入": {
+    "en": "Signal Switch mode does not read the DDC input",
+    "zh-TW": "Signal Switch 模式不讀取 DDC 輸入"
+  },
+  "由对端代理 DDC 模式不在本机读取 DDC 输入": {
+    "en": "Peer DDC Proxy mode does not read DDC input locally",
+    "zh-TW": "由另一台電腦代理 DDC 的模式不會在本機讀取 DDC 輸入"
+  },
+  "只有 DDC 接收端执行提供端的远程显示器指令": {
+    "en": "Only a DDC client runs remote display commands from the host",
+    "zh-TW": "只有使用 DDC 的被控電腦會執行主控電腦的遠端螢幕指令"
+  },
+  "无效的切换目标": {
+    "en": "Invalid switch target",
+    "zh-TW": "無效的切換目標"
+  },
+  "未设置本机输入源": {
+    "en": "The input source of this computer is not set",
+    "zh-TW": "未設定本機的輸入源"
+  },
+  "未设置对端输入源": {
+    "en": "The input source of the other computer is not set",
+    "zh-TW": "未設定另一台電腦的輸入源"
+  },
+  "当前没有启用独立屏幕跨屏": {
+    "en": "Edge switching with an independent display is not enabled",
+    "zh-TW": "目前沒有啟用獨立螢幕的邊緣切換"
+  },
+  "只有接收端接受提供端的鼠标落点请求": {
+    "en": "Only the client accepts pointer position requests from the host",
+    "zh-TW": "只有被控電腦接受主控電腦的游標位置要求"
+  },
+  "当前不能跨屏": {
+    "en": "Edge switching is not possible right now",
+    "zh-TW": "目前無法進行螢幕邊緣切換"
+  },
+  "只有提供端可以协调切换": {
+    "en": "Only the host can coordinate switching",
+    "zh-TW": "只有主控電腦可以協調切換"
+  },
+  "不支持的控制请求": {
+    "en": "Unsupported control request",
+    "zh-TW": "不支援的控制要求"
+  },
+  "无效的状态设备": {
+    "en": "Invalid status device",
+    "zh-TW": "無效的狀態裝置"
+  },
+  "无效的画面状态": {
+    "en": "Invalid picture status",
+    "zh-TW": "無效的畫面狀態"
+  },
+  "无效的输出切换状态": {
+    "en": "Invalid output switch status",
+    "zh-TW": "無效的輸出切換狀態"
+  },
+  "键鼠尚未就绪": {
+    "en": "Keyboard and mouse are not ready",
+    "zh-TW": "鍵鼠尚未就緒"
+  },
+  "请先选择显示器": {
+    "en": "Choose a display first",
+    "zh-TW": "請先選擇螢幕"
+  },
+  "请先停止共享或停用显示器切换，再检测控制方式": {
+    "en": "Stop sharing or disable Display Switch before detecting the control protocol",
+    "zh-TW": "請先停止共享或停用螢幕切換，再偵測控制方式"
+  },
+  "选中的显示器当前未连接，请重新扫描": {
+    "en": "The selected display is not connected; scan again",
+    "zh-TW": "選取的螢幕目前未連接，請重新掃描"
+  },
+  "暂时无法读取；写入能力需单独测试": {
+    "en": "Cannot be read right now; test writing separately",
+    "zh-TW": "暫時無法讀取；寫入能力需另外測試"
+  },
+  "请先停止共享，并使用 DDC 模式测试": {
+    "en": "Stop sharing first and test in DDC mode",
+    "zh-TW": "請先停止共享，並使用 DDC 模式測試"
+  },
+  "请先测试另一台输入，再测试切回本机，并确认两个方向的实际画面": {
+    "en": "Test the other input first, then switch back to this computer, and confirm the picture both ways",
+    "zh-TW": "請先測試另一台電腦的輸入，再測試切回本機，並確認兩個方向的實際畫面"
+  },
+  "未读到稳定的显示器标识，请重新扫描后测试；当前映射仍可正常使用": {
+    "en": "No stable display ID was read; scan again and test. The current mapping still works",
+    "zh-TW": "未讀到穩定的螢幕識別碼，請重新掃描後測試；目前的對應仍可正常使用"
+  },
+  "显示器标识已变化，请重新测试两个方向": {
+    "en": "The display ID has changed; test both directions again",
+    "zh-TW": "螢幕識別碼已變更，請重新測試兩個方向"
+  },
+  "显示器或连接路径已变化，请重新扫描并测试": {
+    "en": "The display or its connection has changed; scan and test again",
+    "zh-TW": "螢幕或連接路徑已變更，請重新掃描並測試"
+  },
+  "显示器": {
+    "en": "Display",
+    "zh-TW": "螢幕"
+  },
+  "本机输入未设置": {
+    "en": "The input of this computer is not set",
+    "zh-TW": "未設定本機輸入"
+  },
+  "对端输入未设置": {
+    "en": "The input of the other computer is not set",
+    "zh-TW": "未設定另一台電腦的輸入"
+  },
+  "已记住本机显示器的双向确认配置；不代表其他线缆、电脑或接口也兼容": {
+    "en": "The configuration confirmed in both directions is saved for this display; it may not suit other cables, computers or ports",
+    "zh-TW": "已記住本機螢幕經雙向確認的設定；不代表其他線材、電腦或連接埠也相容"
+  },
+  "当前不是仅切换显示器模式": {
+    "en": "Display Only mode is not active",
+    "zh-TW": "目前不是僅切換螢幕模式"
+  },
+  "原生显示器控制组件未准备，请检查安装包": {
+    "en": "The display control component is not ready; check the app package",
+    "zh-TW": "螢幕控制元件尚未準備好，請檢查安裝套件"
+  },
+  "仅切换显示器已启用：不建立局域网连接，不启动 Deskflow，不同步键鼠。输入源指令由本机发送，能否往返切换取决于显示器和连接链路。实际画面未验证。": {
+    "en": "Display Only mode enabled: no LAN connection, no Deskflow engine, no input sync. Input commands are sent locally; round-trip switching depends on your monitor and cable.",
+    "zh-TW": "已啟用僅切換螢幕：不建立區域網路連線，不啟動 Deskflow，不同步鍵鼠。輸入源指令由本機傳送，能否來回切換取決於螢幕和線材。實際畫面未經驗證。"
+  },
+  "请先启用仅切换显示器": {
+    "en": "Enable Display Only first",
+    "zh-TW": "請先啟用僅切換螢幕"
+  },
+  "输入源未配置": {
+    "en": "The input source is not set up",
+    "zh-TW": "輸入源未設定"
+  },
+  "切换已取消": {
+    "en": "The switch was cancelled",
+    "zh-TW": "切換已取消"
+  },
+  "发送输入源指令失败": {
+    "en": "Could not send the input source command",
+    "zh-TW": "無法傳送輸入源指令"
+  },
+  "切换已取消，正在恢复输出": {
+    "en": "The switch was cancelled; restoring outputs",
+    "zh-TW": "切換已取消，正在恢復輸出"
+  },
+  "输入源指令已从本机发送；键鼠未转移，画面请以显示器实际显示为准": {
+    "en": "The input source command was sent from this computer. Keyboard and mouse did not move; go by what the display actually shows",
+    "zh-TW": "輸入源指令已從本機傳送；鍵鼠未轉移，請以螢幕實際顯示的畫面為準"
+  },
+  "两端读取的输入源不一致，暂时无法确认当前输入源，请稍后重试": {
+    "en": "The two computers read different input sources, so the current one cannot be confirmed; please retry shortly",
+    "zh-TW": "兩台電腦讀到的輸入源不一致，暫時無法確認目前輸入源，請稍後重試"
+  },
+  "显示器连接可能尚未恢复，暂时无法读取当前输入源，请稍后重试；不会依据休眠前的记录猜测切换方向": {
+    "en": "The display connection may not be back yet, so the current input cannot be read; please retry shortly. The app will not guess from what it knew before sleep",
+    "zh-TW": "螢幕連線可能尚未恢復，暫時無法讀取目前輸入源，請稍後重試；不會依睡眠前的紀錄猜測切換方向"
+  },
+  "对端未连接": {
+    "en": "The other computer is not connected",
+    "zh-TW": "另一台電腦未連線"
+  },
+  "无效的输入源设备": {
+    "en": "Invalid input source device",
+    "zh-TW": "無效的輸入源裝置"
+  },
+  "显示器连接再次变化，请稍后重试": {
+    "en": "The display connection changed again; please retry shortly",
+    "zh-TW": "螢幕連線再次變化，請稍後重試"
+  },
+  "唤醒后恢复显示输出失败：{message}": {
+    "en": "Failed to restore display output after wake: {message}",
+    "zh-TW": "喚醒後無法恢復顯示輸出：{message}"
+  },
+  "未能确认外接屏已切换，键鼠和画面已回到键鼠提供端": {
+    "en": "Could not confirm that the external display switched; keyboard, mouse and picture are back on the host computer",
+    "zh-TW": "未能確認外接螢幕已切換，鍵鼠和畫面已回到主控電腦"
+  },
+  "无法确认画面是否已回到键鼠提供端；如果看不到画面，请使用显示器自身的按键选择键鼠提供端的输入源": {
+    "en": "Could not confirm that the picture is back on the host computer. If you cannot see it, use the buttons on the monitor to select the host computer’s input",
+    "zh-TW": "無法確認畫面是否已回到主控電腦；如果看不到畫面，請用螢幕上的按鍵選擇主控電腦的輸入源"
+  },
+  "未能确认键鼠已回到键鼠提供端；若仍无法控制，请停止共享后重新连接": {
+    "en": "Could not confirm that keyboard and mouse are back on the host computer. If you still have no control, stop sharing and reconnect",
+    "zh-TW": "未能確認鍵鼠已回到主控電腦；若仍無法控制，請停止共享後重新連線"
+  },
+  "连接已断开，键鼠和画面已回到键鼠提供端": {
+    "en": "Connection lost; keyboard, mouse and picture are back on the host computer",
+    "zh-TW": "連線已中斷，鍵鼠和畫面已回到主控電腦"
+  },
+  "连接已断开，无法确认画面是否已回到键鼠提供端；如果看不到画面，请使用显示器自身的按键选择键鼠提供端的输入源": {
+    "en": "Connection lost, and the picture could not be confirmed on the host computer. If you cannot see it, use the buttons on the monitor to select the host computer’s input",
+    "zh-TW": "連線已中斷，無法確認畫面是否已回到主控電腦；如果看不到畫面，請用螢幕上的按鍵選擇主控電腦的輸入源"
+  },
+  "连接已断开，键鼠已回到键鼠提供端": {
+    "en": "Connection lost; keyboard and mouse are back on the host computer",
+    "zh-TW": "連線已中斷，鍵鼠已回到主控電腦"
+  },
+  "共享已停止，无法确认画面是否已回到键鼠提供端；如果看不到画面，请使用显示器自身的按键选择键鼠提供端的输入源": {
+    "en": "Sharing stopped, but the picture could not be confirmed on the host computer. If you cannot see it, use the buttons on the monitor to select the host computer’s input",
+    "zh-TW": "共享已停止，無法確認畫面是否已回到主控電腦；如果看不到畫面，請用螢幕上的按鍵選擇主控電腦的輸入源"
+  },
+  "画面已切换，但未能确认键鼠已到达另一台电脑": {
+    "en": "The picture switched, but keyboard and mouse could not be confirmed on the other computer",
+    "zh-TW": "畫面已切換，但未能確認鍵鼠已到達另一台電腦"
+  },
+  "输入源指令已发送，但显示器仍停留在原画面（可能触发了显示器自动选源回弹或目标口暂无信号）": {
+    "en": "Input switch command sent, but the monitor remained on the previous input (possibly bounced back by monitor Auto-Source or no active signal on the target port)",
+    "zh-TW": "輸入源指令已傳送，但螢幕仍停留在原畫面（可能是螢幕自動選擇輸入源後跳回，或目標輸入沒有訊號）"
+  },
+  "电脑已唤醒，但没有检测到亮起的屏幕；屏幕亮起后才会切回画面并接受新连接": {
+    "en": "The computer is awake, but no lit screen was detected; the picture returns and new connections are accepted once a screen turns on",
+    "zh-TW": "電腦已喚醒，但沒有偵測到亮起的螢幕；螢幕亮起後才會切回畫面並接受新連線"
+  },
+  "输入源指令已发送，稳定等待已超时；暂未确认实际画面，可稍后重试": {
+    "en": "Input switch command sent, but settling timed out; actual display input is not confirmed yet, please retry shortly",
+    "zh-TW": "輸入源指令已傳送，但等待螢幕穩定逾時；尚未確認實際畫面，可稍後重試"
+  },
+  "时限内没有完成任何一次读取": {
+    "en": "No reading finished in time",
+    "zh-TW": "時限內沒有完成任何一次讀取"
+  },
+  "与能读取显示器的电脑没有连接": {
+    "en": "Not connected to the computer that can read the display",
+    "zh-TW": "未連線到能讀取螢幕的電腦"
+  },
+  "对端读取显示器超时": {
+    "en": "The other computer took too long to read the display",
+    "zh-TW": "另一台電腦讀取螢幕逾時"
+  },
+  "对端读取显示器失败：{message}": {
+    "en": "The other computer could not read the display: {message}",
+    "zh-TW": "另一台電腦無法讀取螢幕：{message}"
+  },
+  "对端没有读到两台电脑中任何一台的输入源": {
+    "en": "The other computer did not read the input of either computer",
+    "zh-TW": "另一台電腦沒有讀到兩台電腦中任何一台的輸入源"
+  },
+  "控制请求已中断": {
+    "en": "The control request was interrupted",
+    "zh-TW": "控制要求已中斷"
+  },
+  "首次输入源写入失败：{message}；另一端重试也失败": {
+    "en": "The first input source write failed: {message}; retrying from the other computer also failed",
+    "zh-TW": "第一次寫入輸入源失敗：{message}；由另一台電腦重試也失敗"
+  },
+  "通过 DDC 端从非活动输入口代理切屏失败：当前显示器可能不支持从非活动口接收 DDC，可尝试关闭显示器 OSD 的 DP Deep Sleep，或将无 DDC 一端改为「Signal Switch 信号切屏」启用混合模式": {
+    "en": "Peer DDC proxy switch from inactive input failed: your monitor may ignore DDC on inactive inputs. Try disabling DP Deep Sleep in the monitor OSD, or switch the non-DDC computer to \"Signal Switch\" for hybrid mode",
+    "zh-TW": "無法由另一台電腦從未顯示的輸入代理 DDC 切換：目前的螢幕可能不接受這種 DDC 指令，可嘗試關閉螢幕 OSD 的 DP Deep Sleep，或將無法使用 DDC 的電腦改為「Signal Switch」以混合使用"
+  },
+  "通过 DDC 端代理切屏失败：请检查 DDC 端显示器连接与输入源配置；若显示器不支持从非活动口切回，可尝试关闭显示器 OSD 的 DP Deep Sleep，或改用「Signal Switch 信号切屏」": {
+    "en": "Peer DDC proxy switch failed: check the DDC peer’s monitor connection and input settings. If switching back from an inactive input fails, disable DP Deep Sleep in the monitor OSD or use \"Signal Switch\"",
+    "zh-TW": "由另一台電腦代理 DDC 切換失敗：請檢查使用 DDC 的電腦與螢幕的連接及輸入源設定；若螢幕不支援從未顯示的輸入切回，可嘗試關閉螢幕 OSD 的 DP Deep Sleep，或改用「Signal Switch」"
+  },
+  "正在切换，请稍后再检测输入源": {
+    "en": "A switch is in progress; detect the input source again shortly",
+    "zh-TW": "正在切換，請稍後再偵測輸入源"
+  },
+  "设备尚未连接": {
+    "en": "The device is not connected yet",
+    "zh-TW": "裝置尚未連線"
+  },
+  "软断开模式无法读取显示器当前输入，请选择共用显示器现在显示的电脑": {
+    "en": "Signal Switch mode cannot read the current display input; choose the computer that the shared display shows now",
+    "zh-TW": "Signal Switch 模式無法讀取螢幕目前的輸入，請選擇共用螢幕現在顯示的電腦"
+  },
+  "读取当前输入源超时": {
+    "en": "Reading the current input source timed out",
+    "zh-TW": "讀取目前輸入源逾時"
+  },
+  "无法确定当前输入源，请核对两端输入源配置，或按实际画面选择电脑。{message}": {
+    "en": "The current input source is unknown. Check the input source settings on both computers, or choose the computer you see. {message}",
+    "zh-TW": "無法確定目前輸入源，請核對兩台電腦的輸入源設定，或依實際畫面選擇電腦。{message}"
+  },
+  "软断开模式请按实际画面确认来源": {
+    "en": "In Signal Switch mode, confirm the source from what the display shows",
+    "zh-TW": "Signal Switch 模式請依實際畫面確認來源"
+  },
+  "另一台电脑尚未连接": {
+    "en": "The other computer is not connected yet",
+    "zh-TW": "另一台電腦尚未連線"
+  },
+  "正在切换或检测输入源，请稍后再确认": {
+    "en": "Switching or detecting the input source; confirm again shortly",
+    "zh-TW": "正在切換或偵測輸入源，請稍後再確認"
+  },
+  "当前无法确认画面来源": {
+    "en": "The display source cannot be confirmed right now",
+    "zh-TW": "目前無法確認螢幕訊號來源"
+  },
+  "无效的画面来源设备": {
+    "en": "Invalid display source device",
+    "zh-TW": "無效的螢幕訊號來源裝置"
+  },
+  "只有接收端接收画面来源状态": {
+    "en": "Only the client receives the display source status",
+    "zh-TW": "只有被控電腦接收螢幕訊號來源狀態"
+  },
+  "托盘操作失败：{message}": {
+    "en": "Tray action failed: {message}",
+    "zh-TW": "圖示選單操作失敗：{message}"
+  },
+  "键鼠引擎没有确认游戏模式的更改，边界可能仍被锁定；请重试，若仍失败请重新开始共享": {
+    "en": "The engine did not confirm the Game Mode change, so the edges may still be locked. Try again, or restart sharing if it keeps failing",
+    "zh-TW": "鍵鼠引擎沒有確認遊戲模式的更改，邊界可能仍被鎖定；請重試，若仍失敗請重新開始共享"
+  },
+  "键鼠引擎没有确认边界锁定的更改，边界可能仍被锁定；请重试，若仍失败请重新开始共享": {
+    "en": "The engine did not confirm the edge lock change, so the edges may still be locked. Try again, or restart sharing if it keeps failing",
+    "zh-TW": "鍵鼠引擎沒有確認邊界鎖定的更改，邊界可能仍被鎖定；請重試，若仍失敗請重新開始共享"
+  },
+  "只有作为键鼠提供端的 Mac 支持游戏模式": {
+    "en": "Game Mode is available only on a Mac that is the host computer",
+    "zh-TW": "只有作為主控電腦的 Mac 支援遊戲模式"
+  },
+  "外部引擎不支持游戏模式，请改用内置引擎": {
+    "en": "An external engine does not support Game Mode. Use the bundled engine",
+    "zh-TW": "外部引擎不支援遊戲模式，請改用內建引擎"
+  },
+  "请先开始共享，连接后再开启游戏模式": {
+    "en": "Start sharing and connect before turning on Game Mode",
+    "zh-TW": "請先開始共享，連線後再開啟遊戲模式"
+  },
+  "键鼠和画面已返回键鼠提供端": {
+    "en": "Keyboard, mouse and picture are back on the host computer",
+    "zh-TW": "鍵鼠和畫面已回到主控電腦"
+  },
+  "上一份引擎尚未退出": {
+    "en": "The previous engine has not quit yet",
+    "zh-TW": "上一個引擎尚未結束"
+  },
+  "更新跨屏边缘时停止引擎失败：{message}": {
+    "en": "Failed to stop engine while updating cross-screen edge: {message}",
+    "zh-TW": "更新切換邊緣時無法停止引擎：{message}"
+  },
+  "更新跨屏边缘时重启引擎失败：{message}": {
+    "en": "Failed to restart engine while updating cross-screen edge: {message}",
+    "zh-TW": "更新切換邊緣時無法重新啟動引擎：{message}"
+  },
+  "引擎连接超时，请检查两端权限、端口和诊断日志": {
+    "en": "The engine connection timed out; check permissions, ports and diagnostic logs on both computers",
+    "zh-TW": "引擎連線逾時，請檢查兩台電腦的權限、連接埠和診斷紀錄"
+  },
+  "引擎状态通道已断开，已停止本次共享": {
+    "en": "Engine status channel disconnected; sharing stopped",
+    "zh-TW": "引擎狀態通道已中斷，已停止這次共享"
+  },
+  "引擎连接证书与配对身份不一致，已停止共享": {
+    "en": "Engine certificate does not match paired identity; sharing stopped",
+    "zh-TW": "引擎連線憑證與配對身分不一致，已停止共享"
+  },
+  "引擎证书校验失败，已停止共享": {
+    "en": "The engine certificate failed verification; sharing stopped",
+    "zh-TW": "引擎憑證驗證失敗，已停止共享"
+  },
+  "键鼠引擎已退出：{message}": {
+    "en": "The input engine has quit: {message}",
+    "zh-TW": "鍵鼠引擎已結束：{message}"
+  },
+  "键鼠连接已中断，请等待重新连接": {
+    "en": "The keyboard and mouse connection was interrupted; wait for it to reconnect",
+    "zh-TW": "鍵鼠連線已中斷，請等待重新連線"
+  },
+  "键鼠已切换": {
+    "en": "Keyboard & mouse switched",
+    "zh-TW": "鍵鼠已切換"
+  },
+  "键鼠连接已恢复，但未能自动回到另一台电脑，请重新切换": {
+    "en": "The keyboard and mouse connection is back, but they could not return to the other computer by themselves. Please switch again",
+    "zh-TW": "鍵鼠連線已恢復，但未能自動回到另一台電腦，請重新切換"
+  },
+  "目标画面不可见，取消边缘跨屏": {
+    "en": "The target picture is not visible; edge switching was cancelled",
+    "zh-TW": "目標畫面不可見，已取消螢幕邊緣切換"
+  },
+  "另一台电脑未连接": {
+    "en": "The other computer is not connected",
+    "zh-TW": "另一台電腦未連線"
+  },
+  "无效的跨屏目标": {
+    "en": "Invalid edge switching target",
+    "zh-TW": "無效的螢幕邊緣切換目標"
+  },
+  "未设置布局": {
+    "en": "No layout is set",
+    "zh-TW": "未設定排列"
+  },
+  "无法读取引擎布局": {
+    "en": "Could not read the engine layout",
+    "zh-TW": "無法讀取引擎排列"
+  },
+  "键鼠引擎未运行": {
+    "en": "The input engine is not running",
+    "zh-TW": "鍵鼠引擎未執行"
+  },
+  "未收到原生边缘跨屏确认": {
+    "en": "No confirmation of the edge switch was received",
+    "zh-TW": "未收到螢幕邊緣切換的確認"
+  },
+  "无法恢复受控跨屏布局，已停止本次连接": {
+    "en": "Could not restore the edge layout; this connection was stopped",
+    "zh-TW": "無法恢復螢幕邊緣的排列，已停止這次連線"
+  },
+  "未确认目标键鼠归属，或键鼠已发生新的跨屏，请重试": {
+    "en": "The input target was not confirmed, or keyboard and mouse moved again; please retry",
+    "zh-TW": "未確認鍵鼠控制對象，或鍵鼠已再次切換，請重試"
+  },
+  "共用输出不能同时用作独立屏幕，请选择另一块始终可用的屏幕": {
+    "en": "The shared output cannot also be the independent display; choose another display that is always available",
+    "zh-TW": "共用輸出不能同時作為獨立螢幕，請選擇另一台隨時可用的螢幕"
+  },
+  "请停止共享并保存自动选源设置后再检测": {
+    "en": "Stop sharing and save the Signal Switch settings before checking",
+    "zh-TW": "請停止共享並儲存 Signal Switch 設定後再檢查"
+  },
+  "本机输出接口可用，未断开输出；自动选源与回切仍需实测": {
+    "en": "The local output can be controlled and was not disconnected; Signal Switch and switching back still need a real test",
+    "zh-TW": "本機輸出可以控制，且未中斷；Signal Switch 與切回仍需實測"
+  },
+  "恢复显示输出失败": {
+    "en": "Could not restore the display output",
+    "zh-TW": "無法恢復顯示輸出"
+  },
+  "本机未启用自动选源兜底": {
+    "en": "Signal Switch is not enabled on this computer",
+    "zh-TW": "本機未啟用 Signal Switch"
+  },
+  "输出已恢复，不能保留旧切换": {
+    "en": "The output is already restored; the old switch cannot be kept",
+    "zh-TW": "輸出已恢復，不能保留舊的切換"
+  },
+  "不支持的显示输出指令": {
+    "en": "Unsupported display output command",
+    "zh-TW": "不支援的顯示輸出指令"
+  },
+  "恢复显示输出：本机={message}；对端={message2}。请检查原输出，必要时使用显示器实体按键恢复": {
+    "en": "Restoring display outputs: this computer={message}; other computer={message2}. Check the original output, and use the display buttons if needed",
+    "zh-TW": "恢復顯示輸出：本機={message}；另一台電腦={message2}。請檢查原輸出，必要時使用螢幕實體按鍵恢復"
+  },
+  "已请求恢复": {
+    "en": "restore requested",
+    "zh-TW": "已要求恢復"
+  },
+  "正在切换，请稍后": {
+    "en": "A switch is in progress; please wait",
+    "zh-TW": "正在切換，請稍候"
+  },
+  "两端共享尚未就绪": {
+    "en": "Sharing is not ready on both computers",
+    "zh-TW": "兩台電腦的共享尚未就緒"
+  },
+  "刚唤醒或显示连接发生变化，正在恢复输出并重新连接，请稍后重试": {
+    "en": "The computer just woke up or the display connection changed. Outputs are being restored and reconnected; please retry shortly",
+    "zh-TW": "剛喚醒或顯示連線發生變化，正在恢復輸出並重新連線，請稍後重試"
+  },
+  "已完成输出与键鼠切换，无需手动确认；若显示器未自动选源，可重试或恢复输出。软件无法直接读取实际输入源。": {
+    "en": "Output and keyboard/mouse switched (no manual confirmation needed). If the monitor did not auto-switch, retry or restore output. Actual input cannot be read directly.",
+    "zh-TW": "已完成輸出與鍵鼠切換，不需要手動確認；若螢幕沒有自動選擇輸入源，可重試或恢復輸出。軟體無法直接讀取實際輸入源。"
+  },
+  "当前会话未启用自动选源兜底": {
+    "en": "Signal Switch is not enabled in this session",
+    "zh-TW": "目前工作階段未啟用 Signal Switch"
+  },
+  "没有可恢复的输出切换": {
+    "en": "There is no output switch to restore",
+    "zh-TW": "沒有可恢復的輸出切換"
+  },
+  "切换记录已更新，请使用最新的恢复按钮": {
+    "en": "The switch record has been updated; use the latest restore button",
+    "zh-TW": "切換紀錄已更新，請使用最新的恢復按鈕"
+  },
+  "两端输出已请求恢复；当前实际输入未知，请用明确目标的按钮重试或使用显示器实体按键。": {
+    "en": "Output restore requested on both sides; current input is unknown. Retry with an explicit target button or use your monitor’s physical buttons.",
+    "zh-TW": "已要求兩台電腦恢復輸出；目前的實際輸入未知，請用指定目標的按鈕重試，或使用螢幕實體按鍵。"
+  },
+  "本机共用屏画面或键鼠归属尚未就绪": {
+    "en": "The shared display or the input target of this computer is not ready",
+    "zh-TW": "本機的共用螢幕畫面或鍵鼠控制對象尚未就緒"
+  },
+  "所选独立屏幕不可用": {
+    "en": "The selected independent display is unavailable",
+    "zh-TW": "所選獨立螢幕無法使用"
+  },
+  "更新本机鼠标落点失败：{message}": {
+    "en": "Failed to update local cursor position: {message}",
+    "zh-TW": "無法更新本機游標位置：{message}"
+  },
+  "所选独立屏幕暂不可用，已暂停键鼠共享；屏幕恢复后将自动重连": {
+    "en": "The selected independent display is unavailable, so input sharing is paused; it reconnects automatically once the display is back",
+    "zh-TW": "所選獨立螢幕暫時無法使用，已暫停鍵鼠共享；螢幕恢復後會自動重新連線"
+  },
+  "独立屏幕已恢复，正在自动重连": {
+    "en": "Independent screen restored; reconnecting automatically",
+    "zh-TW": "獨立螢幕已恢復，正在自動重新連線"
+  },
+  "恢复目标输出": {
+    "en": "Restoring target output",
+    "zh-TW": "恢復目標輸出"
+  },
+  "转移键鼠": {
+    "en": "Transferring keyboard & mouse",
+    "zh-TW": "轉移鍵鼠"
+  },
+  "停用原输出": {
+    "en": "Disabling previous output",
+    "zh-TW": "停用原輸出"
+  },
+  "保留输出状态": {
+    "en": "Committing output state",
+    "zh-TW": "保留輸出狀態"
+  },
+  "发送输入源指令": {
+    "en": "Sending input source command",
+    "zh-TW": "傳送輸入源指令"
+  },
+  "等待显示器稳定": {
+    "en": "Waiting for display to settle",
+    "zh-TW": "等待螢幕穩定"
+  },
+  "恢复显示输出": {
+    "en": "Restore display output",
+    "zh-TW": "恢復顯示輸出"
+  },
+  "共享已停止，已请求恢复显示输出；请以显示器实际画面为准": {
+    "en": "Sharing stopped and display output restore requested; check your actual monitor screen",
+    "zh-TW": "共享已停止，已要求恢復顯示輸出；請以螢幕實際畫面為準"
+  },
+  "已返回 Mac": {
+    "en": "Returned to Mac",
+    "zh-TW": "已回到 Mac"
+  },
+  "连接已断开": {
+    "en": "Disconnected",
+    "zh-TW": "連線已中斷"
+  },
+  "请检查显示器输入源": {
+    "en": "Check display input",
+    "zh-TW": "請檢查螢幕輸入源"
+  },
+  "启动设置已保存，下次启动应用时生效": {
+    "en": "Startup settings saved; takes effect on next launch",
+    "zh-TW": "啟動設定已儲存，下次啟動 App 時生效"
+  },
+  "显示器没有返回有效的输入源": {
+    "en": "The display did not return a valid input source",
+    "zh-TW": "螢幕沒有傳回有效的輸入源"
+  },
+  "读到的输入源 {value} 与两台电脑的设置都不符": {
+    "en": "The input source that was read ({value}) matches neither computer",
+    "zh-TW": "讀到的輸入源 {value} 與兩台電腦的設定都不符"
+  },
+  "正在等待显示器稳定，已忽略本次边缘切源": {
+    "en": "Waiting for the display to settle; this edge switch was ignored",
+    "zh-TW": "正在等待螢幕穩定，已忽略這次螢幕邊緣切換"
+  },
+  "显示器输入指令已发送，请以实际画面为准": {
+    "en": "Monitor input command sent; check your actual monitor screen",
+    "zh-TW": "螢幕輸入指令已傳送，請以實際畫面為準"
+  },
+  "未收到 Deskflow 键鼠恢复确认": {
+    "en": "Deskflow did not confirm that keyboard and mouse are back",
+    "zh-TW": "未收到 Deskflow 的鍵鼠恢復確認"
+  },
+  "正在返回键鼠提供端，请稍后重试": {
+    "en": "Returning to the host computer, please retry shortly",
+    "zh-TW": "正在返回主控電腦，請稍後重試"
+  },
+  "键鼠尚未就绪或正在切换": {
+    "en": "Keyboard and mouse are not ready or are switching",
+    "zh-TW": "鍵鼠尚未就緒或正在切換"
+  },
+  "目标没有可见屏幕，请使用按钮或托盘菜单切换画面": {
+    "en": "Target has no visible screen; use the buttons or the tray menu to switch display",
+    "zh-TW": "目標沒有可見螢幕，請使用按鈕或圖示選單切換畫面"
+  },
+  "未收到 Deskflow 边缘穿屏确认，已将鼠标拉回当前屏幕": {
+    "en": "Deskflow did not confirm the edge switch; the pointer was moved back to this display",
+    "zh-TW": "未收到 Deskflow 的螢幕邊緣切換確認，已將游標拉回目前螢幕"
+  },
+  "未收到 Deskflow 键鼠转移确认；请停止共享后重新连接，若再次发生请导出诊断日志": {
+    "en": "Deskflow did not confirm the keyboard and mouse handoff. Stop sharing and reconnect; if it happens again, export the diagnostic logs",
+    "zh-TW": "未收到 Deskflow 的鍵鼠轉移確認；請停止共享後重新連線，若再次發生請匯出診斷紀錄"
+  },
+  "键鼠归属已变化，取消鼠标落点": {
+    "en": "The input target changed; the pointer was not moved",
+    "zh-TW": "鍵鼠控制對象已變更，未移動游標"
+  },
+  "键鼠状态诊断超时": {
+    "en": "The input diagnosis timed out",
+    "zh-TW": "鍵鼠狀態診斷逾時"
+  },
+  "尚未确定外接屏的画面来源": {
+    "en": "The source of the external display is not known yet",
+    "zh-TW": "尚未確定外接螢幕的訊號來源"
+  },
+  "转移键鼠失败": {
+    "en": "Could not hand off keyboard and mouse",
+    "zh-TW": "轉移鍵鼠失敗"
+  },
+  "键鼠已发生新的跨屏，请重试": {
+    "en": "Keyboard and mouse moved again; please retry",
+    "zh-TW": "鍵鼠已再次切換，請重試"
+  },
+  "自动选源模式请通过切换按钮测试，不发送 DDC 指令": {
+    "en": "In Signal Switch mode, test with the switch buttons; no DDC command is sent",
+    "zh-TW": "Signal Switch 模式請透過切換按鈕測試，不傳送 DDC 指令"
+  },
+  "只能测试已保存输入源": {
+    "en": "Only saved input sources can be tested",
+    "zh-TW": "只能測試已儲存的輸入源"
+  },
+  "输入切换指令已发送，请以实际画面为准": {
+    "en": "Input switch command sent; check your actual monitor screen",
+    "zh-TW": "輸入切換指令已傳送，請以實際畫面為準"
+  },
+  "辅助功能权限": {
+    "en": "Accessibility Permission",
+    "zh-TW": "輔助使用權限"
+  },
+  "已有新的切换": {
+    "en": "A newer switch has started",
+    "zh-TW": "已有新的切換"
+  },
+  "输入源指令已发送，但显示器仍停留在原画面（可能触发了显示器自动选源回弹或目标口暂无信号），已校正当前画面来源": {
+    "en": "Input switch command sent, but the monitor remained on the previous input (possibly bounced back by monitor Auto-Source or no active signal on the target port); current display source has been reconciled",
+    "zh-TW": "輸入源指令已傳送，但螢幕仍停留在原畫面（可能是螢幕自動選擇輸入源後跳回，或目標輸入沒有訊號），已校正目前的螢幕訊號來源"
+  },
+  "当前没有可锁定的 Windows 接收会话": {
+    "en": "There is no Windows client session to lock",
+    "zh-TW": "目前沒有可鎖定的 Windows 被控電腦"
+  },
+  "共享连接已断开": {
+    "en": "The sharing connection is closed",
+    "zh-TW": "共享連線已中斷"
+  },
+  "已向 Windows 发送锁屏指令；密码界面控制需要在接收端启用安全桌面服务": {
+    "en": "The lock command was sent to Windows; controlling the password screen needs the Secure Desktop service on the client",
+    "zh-TW": "已向 Windows 傳送鎖定螢幕指令；要控制密碼畫面，需在被控電腦啟用安全桌面服務"
+  },
+  "请先停止共享再安装、更新或移除后台服务": {
+    "en": "Stop sharing before installing, updating or removing the background service",
+    "zh-TW": "請先停止共享再安裝、更新或移除背景服務"
+  },
+  "后台服务仅适用于 Windows 接收端": {
+    "en": "The background service is only for a Windows client",
+    "zh-TW": "背景服務只適用於被控的 Windows 電腦"
+  },
+  "系统正在休眠或恢复显示连接，请稍后重试": {
+    "en": "The system is sleeping or restoring the display connection; please retry shortly",
+    "zh-TW": "系統正在睡眠或恢復顯示連線，請稍後重試"
+  },
+  "对端响应超时": {
+    "en": "The other computer did not respond in time",
+    "zh-TW": "另一台電腦回應逾時"
+  },
+  "控制请求过多": {
+    "en": "Too many control requests",
+    "zh-TW": "控制要求過多"
+  },
+  "请求序号耗尽": {
+    "en": "Request sequence numbers are used up",
+    "zh-TW": "要求序號用盡"
+  },
+  "控制发送超时": {
+    "en": "Sending the control message timed out",
+    "zh-TW": "控制傳送逾時"
+  },
+  "控制响应无效": {
+    "en": "Invalid control response",
+    "zh-TW": "控制回應無效"
+  },
+  "控制请求无效": {
+    "en": "Invalid control request",
+    "zh-TW": "控制要求無效"
+  },
+  "控制请求处理队列已满": {
+    "en": "The control request queue is full",
+    "zh-TW": "控制要求處理佇列已滿"
+  },
+  "控制事件无效": {
+    "en": "Invalid control event",
+    "zh-TW": "控制事件無效"
+  },
+  "控制事件处理队列已满": {
+    "en": "The control event queue is full",
+    "zh-TW": "控制事件處理佇列已滿"
+  },
+  "控制通道已关闭": {
+    "en": "The control channel is closed",
+    "zh-TW": "控制通道已關閉"
+  },
+  "控制请求超时": {
+    "en": "The control request timed out",
+    "zh-TW": "控制要求逾時"
+  },
+  "请先完成一次配对并成功建立共享，再开启启动后自动共享": {
+    "en": "Pair and share successfully once before turning on Auto-start sharing on launch",
+    "zh-TW": "請先完成一次配對並成功建立共享，再開啟「程式開啟後自動開始共享」"
+  },
+  "启动程序路径无效": {
+    "en": "Invalid app launch path",
+    "zh-TW": "啟動程式路徑無效"
+  },
+  "配置损坏；未覆盖原文件": {
+    "en": "The configuration is damaged; the original file was not overwritten",
+    "zh-TW": "設定檔損壞；未覆蓋原檔案"
+  },
+  "配置版本不支持": {
+    "en": "The configuration version is not supported",
+    "zh-TW": "設定版本不支援"
+  },
+  "显示器历史配置无效；未覆盖原文件": {
+    "en": "The saved display configuration is not valid; the original file was not overwritten",
+    "zh-TW": "螢幕的歷史設定無效；未覆蓋原檔案"
+  },
+  "已配对设备的引擎身份文件缺失，未生成新身份；请恢复应用配置备份": {
+    "en": "The engine identity of the paired device is missing. No new identity was created; restore a backup of the app configuration",
+    "zh-TW": "找不到已配對裝置的引擎身分檔案，未產生新身分；請恢復 App 設定的備份"
+  },
+  "配对密钥不可用；未生成新身份或覆盖旧配置": {
+    "en": "The pairing key is unavailable. No new identity was created and the old configuration was not overwritten",
+    "zh-TW": "配對金鑰不可用；未產生新身分或覆蓋舊設定"
+  },
+  "无法保存系统配对凭据；Ubuntu 请确认已登录桌面且 GNOME Keyring / Secret Service 已解锁": {
+    "en": "Could not save the pairing credential. On Ubuntu, make sure you are logged in to the desktop and GNOME Keyring / Secret Service is unlocked",
+    "zh-TW": "無法儲存配對憑證資料；在 Ubuntu 上請確認已登入桌面且 GNOME Keyring / Secret Service 已解鎖"
+  },
+  "无法读取系统配对凭据": {
+    "en": "Could not read the pairing credential",
+    "zh-TW": "無法讀取配對憑證資料"
+  },
+  "配置写入与配对凭据回滚均失败，请恢复配置备份": {
+    "en": "Writing the configuration and rolling back the pairing credential both failed; restore a backup of the configuration",
+    "zh-TW": "寫入設定與復原配對憑證資料都失敗，請恢復設定的備份"
+  },
+  "配置文件过大": {
+    "en": "The configuration file is too large",
+    "zh-TW": "設定檔案過大"
+  },
+  "旧配置格式无效": {
+    "en": "The old configuration format is not valid",
+    "zh-TW": "舊設定格式無效"
+  },
+  "保存路径无效": {
+    "en": "Invalid save path",
+    "zh-TW": "儲存路徑無效"
+  },
+  "原子保存配置失败：{value}": {
+    "en": "Could not save the configuration: {value}",
+    "zh-TW": "無法儲存設定：{value}"
+  },
+  "画面状态不确定，请手动恢复提供端画面并重新开始共享": {
+    "en": "The picture status is uncertain; bring back the host picture manually and start sharing again",
+    "zh-TW": "畫面狀態不確定，請手動恢復主控電腦的畫面並重新開始共享"
+  },
+  "尚未确定外接屏画面来源": {
+    "en": "The source of the external display is not known yet",
+    "zh-TW": "尚未確定外接螢幕的訊號來源"
+  },
+  "目标没有可见屏幕，已拦截边缘跨屏；请使用按钮或托盘菜单切换画面": {
+    "en": "The target has no visible display, so edge switching was blocked; switch with the buttons or the tray menu",
+    "zh-TW": "目標沒有可見螢幕，已阻擋螢幕邊緣切換；請使用按鈕或圖示選單切換畫面"
+  },
+  "macOS 原生休眠/显示通知注册失败": {
+    "en": "Could not register for macOS sleep and display notifications",
+    "zh-TW": "無法註冊 macOS 睡眠與顯示通知"
+  },
+  "无法创建 Windows 系统事件线程": {
+    "en": "Could not create the Windows system event thread",
+    "zh-TW": "無法建立 Windows 系統事件執行緒"
+  },
+  "Windows 系统事件线程提前退出": {
+    "en": "The Windows system event thread ended early",
+    "zh-TW": "Windows 系統事件執行緒提前結束"
+  },
+  "Windows 系统事件窗口无效": {
+    "en": "The Windows system event window is not valid",
+    "zh-TW": "Windows 系統事件視窗無效"
+  },
+  "Windows 系统事件注册失败：{message}": {
+    "en": "Could not register for Windows system events: {message}",
+    "zh-TW": "無法註冊 Windows 系統事件：{message}"
+  },
+  "剪贴板文件元数据无效": {
+    "en": "Invalid clipboard file metadata",
+    "zh-TW": "剪貼簿檔案中繼資料無效"
+  },
+  "仅切换显示器模式不支持剪贴板文件同步": {
+    "en": "Display Only mode does not support clipboard file sync",
+    "zh-TW": "僅切換螢幕模式不支援剪貼簿檔案同步"
+  },
+  "没有可扫描的剪贴板文件": {
+    "en": "There are no clipboard files to scan",
+    "zh-TW": "沒有可掃描的剪貼簿檔案"
+  },
+  "剪贴板中没有有效文件": {
+    "en": "The clipboard contains no valid files",
+    "zh-TW": "剪貼簿中沒有有效檔案"
+  },
+  "{first} 等 {top_count} 个项目": {
+    "en": "{first} and others ({top_count} items)",
+    "zh-TW": "{first} 等 {top_count} 個項目"
+  },
+  "文件超过剪贴板自动同步上限": {
+    "en": "The files exceed the clipboard automatic sync limit",
+    "zh-TW": "檔案超過剪貼簿自動同步上限"
+  },
+  "无法创建剪贴板文件端口": {
+    "en": "Could not open a port for clipboard files",
+    "zh-TW": "無法建立剪貼簿檔案連接埠"
+  },
+  "剪贴板文件邀请无效": {
+    "en": "Invalid clipboard file invitation",
+    "zh-TW": "剪貼簿檔案邀請無效"
+  },
+  "剪贴板文件认证参数无效": {
+    "en": "Invalid clipboard file authentication",
+    "zh-TW": "剪貼簿檔案驗證參數無效"
+  },
+  "剪贴板传输已取消": {
+    "en": "The clipboard transfer was cancelled",
+    "zh-TW": "剪貼簿傳輸已取消"
+  },
+  "剪贴板文件连接超时": {
+    "en": "The clipboard file connection timed out",
+    "zh-TW": "剪貼簿檔案連線逾時"
+  },
+  "剪贴板文件认证超时": {
+    "en": "Clipboard file authentication timed out",
+    "zh-TW": "剪貼簿檔案驗證逾時"
+  },
+  "剪贴板文件接收后为空": {
+    "en": "No clipboard files were received",
+    "zh-TW": "沒有收到任何剪貼簿檔案"
+  },
+  "无法发布接收结果（目标已存在时不会覆盖）：{value}": {
+    "en": "Could not save the received items (existing items are never overwritten): {value}",
+    "zh-TW": "無法儲存接收結果（目標已存在時不會覆蓋）：{value}"
+  },
+  "当前系统不支持文件结果提交": {
+    "en": "This system cannot save received files",
+    "zh-TW": "目前系統不支援儲存接收的檔案"
+  },
+  "同名目标不是普通文件或目录，请手动处理：{value}": {
+    "en": "The existing item is not a regular file or folder; handle it manually: {value}",
+    "zh-TW": "同名目標不是一般檔案或資料夾，請手動處理：{value}"
+  },
+  "同名目标不能是重解析点": {
+    "en": "The existing item cannot be a reparse point",
+    "zh-TW": "同名目標不能是重新分析點"
+  },
+  "无法读取文件标识：{value}": {
+    "en": "Could not read the file ID: {value}",
+    "zh-TW": "無法讀取檔案識別碼：{value}"
+  },
+  "接收提交记录过大": {
+    "en": "The receive record is too large",
+    "zh-TW": "接收紀錄過大"
+  },
+  "接收提交记录不一致": {
+    "en": "The receive record is inconsistent",
+    "zh-TW": "接收紀錄不一致"
+  },
+  "接收提交记录无效": {
+    "en": "The receive record is not valid",
+    "zh-TW": "接收紀錄無效"
+  },
+  "接收提交记录重复": {
+    "en": "The receive record contains duplicates",
+    "zh-TW": "接收紀錄重複"
+  },
+  "接收结果和缓存同时存在，已停止提交": {
+    "en": "Both the received item and its cache exist; saving stopped",
+    "zh-TW": "接收結果和快取同時存在，已停止儲存"
+  },
+  "接收缓存已变化，已停止提交": {
+    "en": "The receive cache has changed; saving stopped",
+    "zh-TW": "接收快取已變更，已停止儲存"
+  },
+  "同名目标在确认后发生变化，已停止替换": {
+    "en": "The existing item changed after you confirmed; replacing stopped",
+    "zh-TW": "同名目標在確認後有變更，已停止取代"
+  },
+  "原文件备份已变化，已停止提交": {
+    "en": "The backup of the original file has changed; saving stopped",
+    "zh-TW": "原檔案的備份已變更，已停止儲存"
+  },
+  "接收结果已变化，保留原文件备份等待手动恢复：{value}": {
+    "en": "The received item has changed; the backup of the original file is kept for manual recovery: {value}",
+    "zh-TW": "接收結果已變更，保留原檔案的備份，等待手動恢復：{value}"
+  },
+  "原文件备份已变化，保留缓存": {
+    "en": "The backup of the original file has changed; the cache is kept",
+    "zh-TW": "原檔案的備份已變更，保留快取"
+  },
+  "提交中断，自动恢复失败；保留缓存和原文件备份，请勿删除": {
+    "en": "Saving was interrupted and could not be undone automatically. The cache and the backup of the original files are kept; do not delete them",
+    "zh-TW": "儲存中斷，且無法自動恢復；已保留快取和原檔案的備份，請勿刪除"
+  },
+  "接收结果已提交，请保留已完成文件": {
+    "en": "The received items are already saved; keep the finished files",
+    "zh-TW": "接收結果已儲存，請保留已完成的檔案"
+  },
+  "文件扩展名过长，无法保留两者": {
+    "en": "The file extension is too long to keep both",
+    "zh-TW": "副檔名過長，無法保留兩者"
+  },
+  "尚未选择接收目录": {
+    "en": "No receiving folder has been chosen",
+    "zh-TW": "尚未選擇接收資料夾"
+  },
+  "一次最多接收 256 个顶层项目": {
+    "en": "You can receive at most 256 top-level items at once",
+    "zh-TW": "一次最多接收 256 個頂層項目"
+  },
+  "操作已停止，原有文件未替换": {
+    "en": "Stopped; existing files were not replaced",
+    "zh-TW": "操作已停止，未取代原有檔案"
+  },
+  "已停止保存，原有文件未替换；可继续接收后重新选择": {
+    "en": "Saving stopped; existing files were not replaced. Resume receiving to choose again",
+    "zh-TW": "已停止儲存，未取代原有檔案；可繼續接收後重新選擇"
+  },
+  "无法生成可用的文件名": {
+    "en": "Could not find a free file name",
+    "zh-TW": "無法產生可用的檔案名稱"
+  },
+  "接收缓存缺失": {
+    "en": "The receive cache is missing",
+    "zh-TW": "找不到接收快取"
+  },
+  "操作已停止": {
+    "en": "Stopped",
+    "zh-TW": "操作已停止"
+  },
+  "无法查询接收磁盘空间：{value}": {
+    "en": "Could not check the free space for receiving: {value}",
+    "zh-TW": "無法查詢接收磁碟空間：{value}"
+  },
+  "当前系统不支持文件传输": {
+    "en": "This system does not support file transfer",
+    "zh-TW": "目前系統不支援檔案傳輸"
+  },
+  "源文件不可用或已改变，请重新选择文件发送": {
+    "en": "A source file is unavailable or has changed; choose the files again",
+    "zh-TW": "來源檔案無法使用或已變更，請重新選擇要傳送的檔案"
+  },
+  "暂不支持重解析点": {
+    "en": "Reparse points are not supported",
+    "zh-TW": "暫不支援重新分析點"
+  },
+  "文件名无法跨系统使用：{name}": {
+    "en": "This file name cannot be used on both systems: {name}",
+    "zh-TW": "檔案名稱無法跨系統使用：{name}"
+  },
+  "Windows 保留文件名：{name}": {
+    "en": "This file name is reserved by Windows: {name}",
+    "zh-TW": "Windows 保留檔案名稱：{name}"
+  },
+  "文件数量超出限制（最多 100000 项）": {
+    "en": "Too many files (at most 100000 items)",
+    "zh-TW": "檔案數量超出限制（最多 100000 項）"
+  },
+  "文件清单过大": {
+    "en": "The file list is too large",
+    "zh-TW": "檔案清單過大"
+  },
+  "文件名与接收凭据冲突": {
+    "en": "A file name conflicts with the receive record",
+    "zh-TW": "檔案名稱與接收紀錄衝突"
+  },
+  "文件路径过长": {
+    "en": "A file path is too long",
+    "zh-TW": "檔案路徑過長"
+  },
+  "目录层级过深": {
+    "en": "The folders are nested too deeply",
+    "zh-TW": "資料夾層級過深"
+  },
+  "文件名存在大小写冲突：{value}": {
+    "en": "File names differ only in letter case: {value}",
+    "zh-TW": "檔案名稱只有大小寫不同：{value}"
+  },
+  "目录结构无效": {
+    "en": "Invalid folder structure",
+    "zh-TW": "資料夾結構無效"
+  },
+  "目录大小无效": {
+    "en": "Invalid folder size",
+    "zh-TW": "資料夾大小無效"
+  },
+  "文件总大小溢出": {
+    "en": "The total file size overflowed",
+    "zh-TW": "檔案總大小溢位"
+  },
+  "文件总大小超过支持范围": {
+    "en": "The total file size exceeds the supported range",
+    "zh-TW": "檔案總大小超過支援範圍"
+  },
+  "一次最多选择 256 个文件或目录": {
+    "en": "You can choose at most 256 files or folders at once",
+    "zh-TW": "一次最多選擇 256 個檔案或資料夾"
+  },
+  "文件扫描已取消": {
+    "en": "The file scan was cancelled",
+    "zh-TW": "檔案掃描已取消"
+  },
+  "文件数量或目录层级超出限制": {
+    "en": "Too many files or too many folder levels",
+    "zh-TW": "檔案數量或資料夾層級超出限制"
+  },
+  "文件清单或路径过长": {
+    "en": "The file list or a path is too long",
+    "zh-TW": "檔案清單或路徑過長"
+  },
+  "无法读取：{path}": {
+    "en": "Could not read: {path}",
+    "zh-TW": "無法讀取：{path}"
+  },
+  "暂不支持符号链接或特殊文件：{path}": {
+    "en": "Symbolic links and special files are not supported: {path}",
+    "zh-TW": "暫不支援符號連結或特殊檔案：{path}"
+  },
+  "暂不支持目录联接或重解析点：{path}": {
+    "en": "Junctions and reparse points are not supported: {path}",
+    "zh-TW": "暫不支援目錄連接點或重新分析點：{path}"
+  },
+  "文件数量超过 100000 项": {
+    "en": "More than 100000 items",
+    "zh-TW": "檔案數量超過 100000 項"
+  },
+  "文件名不是有效 Unicode": {
+    "en": "A file name is not valid Unicode",
+    "zh-TW": "檔案名稱不是有效的 Unicode"
+  },
+  "请选择绝对文件路径": {
+    "en": "Choose an absolute file path",
+    "zh-TW": "請選擇絕對檔案路徑"
+  },
+  "无法发送磁盘根目录": {
+    "en": "The root of a disk cannot be sent",
+    "zh-TW": "無法傳送磁碟的根目錄"
+  },
+  "源文件已变化，请重新选择发送：{value}": {
+    "en": "A source file has changed; choose it again: {value}",
+    "zh-TW": "來源檔案已變更，請重新選擇：{value}"
+  },
+  "接收缓存不是普通文件": {
+    "en": "The receive cache is not a regular file",
+    "zh-TW": "接收快取不是一般檔案"
+  },
+  "已达到 100 个任务的加载上限": {
+    "en": "The limit of 100 loaded tasks is reached",
+    "zh-TW": "已達到 100 個工作的載入上限"
+  },
+  "任务记录超过加载上限": {
+    "en": "The task records exceed the loading limit",
+    "zh-TW": "工作紀錄超過載入上限"
+  },
+  "任务记录 ID 不一致": {
+    "en": "The task record ID does not match",
+    "zh-TW": "工作紀錄 ID 不一致"
+  },
+  "任务记录无效": {
+    "en": "The task record is not valid",
+    "zh-TW": "工作紀錄無效"
+  },
+  "发送清单损坏": {
+    "en": "The send list is damaged",
+    "zh-TW": "傳送清單損壞"
+  },
+  "应用已重启，请由发送端重新发送此任务，再在接收端继续接收": {
+    "en": "The app was restarted. Send this task again from the sender, then resume receiving",
+    "zh-TW": "App 已重新啟動，請由傳送端重新傳送此工作，再在接收端繼續接收"
+  },
+  "文件任务记录 {value} 无法加载，已保留原记录和接收缓存；其他任务仍可使用。": {
+    "en": "File task record {value} could not be loaded. The record and its receive cache are kept; other tasks still work.",
+    "zh-TW": "檔案工作紀錄 {value} 無法載入，已保留原紀錄和接收快取；其他工作仍可使用。"
+  },
+  "文件任务不存在": {
+    "en": "The file task does not exist",
+    "zh-TW": "檔案工作不存在"
+  },
+  "最多保留 100 个文件任务，请移除已完成任务": {
+    "en": "At most 100 file tasks are kept; remove finished ones",
+    "zh-TW": "最多保留 100 個檔案工作，請移除已完成工作"
+  },
+  "文件任务已存在": {
+    "en": "The file task already exists",
+    "zh-TW": "檔案工作已存在"
+  },
+  "仅切换显示器模式不支持文件传输": {
+    "en": "Display Only mode does not support file transfer",
+    "zh-TW": "僅切換螢幕模式不支援檔案傳輸"
+  },
+  "正在扫描文件，请稍候": {
+    "en": "Files are being scanned; please wait",
+    "zh-TW": "正在掃描檔案，請稍候"
+  },
+  "{label} 等多个项目": {
+    "en": "{label} and others",
+    "zh-TW": "{label} 等多個項目"
+  },
+  "文件邀请无效": {
+    "en": "Invalid file invitation",
+    "zh-TW": "檔案邀請無效"
+  },
+  "文件认证参数无效": {
+    "en": "Invalid file authentication",
+    "zh-TW": "檔案驗證參數無效"
+  },
+  "文件任务仍在运行": {
+    "en": "The file task is still running",
+    "zh-TW": "檔案工作仍在執行"
+  },
+  "文件任务与原配对身份或清单不一致": {
+    "en": "The file task does not match the original paired device or its file list",
+    "zh-TW": "檔案工作與原配對裝置或清單不一致"
+  },
+  "任务已结束": {
+    "en": "The task has ended",
+    "zh-TW": "工作已結束"
+  },
+  "最多同时运行 4 个文件任务": {
+    "en": "At most 4 file tasks can run at once",
+    "zh-TW": "最多同時執行 4 個檔案工作"
+  },
+  "传输已暂停": {
+    "en": "Transfer paused",
+    "zh-TW": "傳輸已暫停"
+  },
+  "任务状态保存失败：{message}": {
+    "en": "Could not save the task status: {message}",
+    "zh-TW": "工作狀態儲存失敗：{message}"
+  },
+  "只能向原配对设备继续发送未完成任务": {
+    "en": "Only unfinished tasks can be resumed, and only with the original paired device",
+    "zh-TW": "只能向原配對裝置繼續傳送未完成的工作"
+  },
+  "任务正在传输，请先暂停": {
+    "en": "The task is transferring; pause it first",
+    "zh-TW": "工作正在傳輸，請先暫停"
+  },
+  "原传输仍在停止，请稍后重试": {
+    "en": "The previous transfer is still stopping; please retry shortly",
+    "zh-TW": "原傳輸仍在停止，請稍後重試"
+  },
+  "无法创建文件端口": {
+    "en": "Could not open a port for files",
+    "zh-TW": "無法建立檔案連接埠"
+  },
+  "发送清单不可用": {
+    "en": "The send list is unavailable",
+    "zh-TW": "傳送清單不可用"
+  },
+  "连接中断，等待接收端继续：{message}": {
+    "en": "Connection interrupted; waiting for the receiver to resume: {message}",
+    "zh-TW": "連線中斷，等待接收端繼續：{message}"
+  },
+  "发送端已离线，请先在发送端重新发送此任务": {
+    "en": "The sender is offline; send this task again from the sender first",
+    "zh-TW": "傳送端已離線，請先在傳送端重新傳送此工作"
+  },
+  "不能接收此任务": {
+    "en": "This task cannot be received",
+    "zh-TW": "不能接收此工作"
+  },
+  "请选择接收目录": {
+    "en": "Choose a receiving folder",
+    "zh-TW": "請選擇接收資料夾"
+  },
+  "接收目录不可用": {
+    "en": "The receiving folder is unavailable",
+    "zh-TW": "接收資料夾不可用"
+  },
+  "文件连接超时": {
+    "en": "The file connection timed out",
+    "zh-TW": "檔案連線逾時"
+  },
+  "文件认证超时": {
+    "en": "File authentication timed out",
+    "zh-TW": "檔案驗證逾時"
+  },
+  "传输已暂停，可重新发送并继续接收": {
+    "en": "Transfer paused; send it again to resume receiving",
+    "zh-TW": "傳輸已暫停，可重新傳送並繼續接收"
+  },
+  "已有待处理的同名冲突": {
+    "en": "Another name conflict is already waiting",
+    "zh-TW": "已有待處理的同名衝突"
+  },
+  "同名冲突选择已结束": {
+    "en": "The name conflict choice has ended",
+    "zh-TW": "同名衝突選擇已結束"
+  },
+  "此同名冲突已失效，请刷新后重试": {
+    "en": "This name conflict is no longer valid; refresh and retry",
+    "zh-TW": "此同名衝突已失效，請重新整理後重試"
+  },
+  "此同名冲突已结束": {
+    "en": "This name conflict has ended",
+    "zh-TW": "此同名衝突已結束"
+  },
+  "只能取消原配对设备的文件任务": {
+    "en": "Only file tasks of the original paired device can be cancelled",
+    "zh-TW": "只能取消原配對裝置的檔案工作"
+  },
+  "配对已变更，请连接原配对设备后重新发送此任务": {
+    "en": "The pairing has changed; connect to the original paired device and send this task again",
+    "zh-TW": "配對已變更，請連線到原配對裝置後重新傳送此工作"
+  },
+  "仅切换显示器模式已暂停传输；恢复完整共享并连接原配对设备后可继续": {
+    "en": "Display Only mode paused the transfer; switch back to Full Sharing and connect to the original paired device to resume",
+    "zh-TW": "僅切換螢幕模式已暫停傳輸；恢復完整共享並連線到原配對裝置後可繼續"
+  },
+  "正在清理接收缓存，请稍候": {
+    "en": "The receive cache is being cleaned; please wait",
+    "zh-TW": "正在清理接收快取，請稍候"
+  },
+  "缓存含待恢复的原文件备份，已保留：{message}": {
+    "en": "The cache holds a backup of original files that still needs restoring, so it was kept: {message}",
+    "zh-TW": "快取含有待恢復的原檔案備份，已保留：{message}"
+  },
+  "请先取消任务再移除": {
+    "en": "Cancel the task before removing it",
+    "zh-TW": "請先取消工作再移除"
+  },
+  "文件尚未接收完成": {
+    "en": "The files are not fully received yet",
+    "zh-TW": "檔案尚未接收完成"
+  },
+  "接收位置不可用": {
+    "en": "The receiving location is unavailable",
+    "zh-TW": "接收位置不可用"
+  },
+  "无法创建文件传输线程池：{message}": {
+    "en": "Could not create the file transfer thread pool: {message}",
+    "zh-TW": "無法建立檔案傳輸執行緒池：{message}"
+  },
+  "接收端未就绪": {
+    "en": "The receiver is not ready",
+    "zh-TW": "接收端未就緒"
+  },
+  "接收清单未确认": {
+    "en": "The receiver did not confirm the file list",
+    "zh-TW": "接收清單未確認"
+  },
+  "续传位置无效": {
+    "en": "Invalid resume position",
+    "zh-TW": "續傳位置無效"
+  },
+  "文件完整性确认失败": {
+    "en": "File integrity was not confirmed",
+    "zh-TW": "無法確認檔案完整性"
+  },
+  "接收端尚未完成落盘": {
+    "en": "The receiver has not finished saving to disk",
+    "zh-TW": "接收端尚未完成寫入磁碟"
+  },
+  "接收目录已改变或不是实际目录": {
+    "en": "The receiving folder has changed or is not a real folder",
+    "zh-TW": "接收資料夾已改變或不是實際資料夾"
+  },
+  "接收目录不能是重解析点": {
+    "en": "The receiving folder cannot be a reparse point",
+    "zh-TW": "接收資料夾不能是重新分析點"
+  },
+  "文件请求与已确认清单不一致": {
+    "en": "The file request does not match the confirmed list",
+    "zh-TW": "檔案要求與已確認的清單不一致"
+  },
+  "目标目录已存在且不是此传输的完整结果": {
+    "en": "The target folder already exists and is not a complete result of this transfer",
+    "zh-TW": "目標資料夾已存在且不是此傳輸的完整結果"
+  },
+  "文件清单校验失败": {
+    "en": "The file list failed verification",
+    "zh-TW": "檔案清單驗證失敗"
+  },
+  "续传清单与缓存不一致": {
+    "en": "The resume list does not match the cache",
+    "zh-TW": "續傳清單與快取不一致"
+  },
+  "文件名冲突或接收目录无法创建": {
+    "en": "File names conflict, or the receiving folder cannot be created",
+    "zh-TW": "檔案名稱衝突，或無法建立接收資料夾"
+  },
+  "接收大小溢出": {
+    "en": "The receive size overflowed",
+    "zh-TW": "接收大小溢位"
+  },
+  "接收磁盘空间不足，请释放空间后继续": {
+    "en": "Not enough disk space for receiving; free some space, then resume",
+    "zh-TW": "接收磁碟空間不足，請釋放空間後繼續"
+  },
+  "续传缓存大小异常": {
+    "en": "The resume cache has an unexpected size",
+    "zh-TW": "續傳快取大小異常"
+  },
+  "文件数据大小无效": {
+    "en": "Invalid file data size",
+    "zh-TW": "檔案資料大小無效"
+  },
+  "文件 SHA-256 校验失败：{value}": {
+    "en": "SHA-256 verification failed for a file: {value}",
+    "zh-TW": "檔案 SHA-256 驗證失敗：{value}"
+  },
+  "传输未完成": {
+    "en": "The transfer is not complete",
+    "zh-TW": "傳輸未完成"
+  },
+  "文件通道读写超时（120 秒）": {
+    "en": "The file channel timed out (120 seconds)",
+    "zh-TW": "檔案通道讀寫逾時（120 秒）"
+  },
+  "文件密钥派生失败": {
+    "en": "File key derivation failed",
+    "zh-TW": "檔案金鑰衍生失敗"
+  },
+  "文件加密密钥初始化失败": {
+    "en": "Could not set up the file encryption key",
+    "zh-TW": "檔案加密金鑰初始化失敗"
+  },
+  "文件解密密钥初始化失败": {
+    "en": "Could not set up the file decryption key",
+    "zh-TW": "檔案解密金鑰初始化失敗"
+  },
+  "文件连接认证失败": {
+    "en": "File connection authentication failed",
+    "zh-TW": "檔案連線驗證失敗"
+  },
+  "文件帧过大": {
+    "en": "A file frame is too large",
+    "zh-TW": "檔案訊框過大"
+  },
+  "文件加密失败": {
+    "en": "File encryption failed",
+    "zh-TW": "檔案加密失敗"
+  },
+  "文件帧序号耗尽": {
+    "en": "File frame sequence numbers are used up",
+    "zh-TW": "檔案訊框序號用盡"
+  },
+  "文件帧长度无效": {
+    "en": "Invalid file frame length",
+    "zh-TW": "檔案訊框長度無效"
+  },
+  "文件认证或完整性校验失败": {
+    "en": "File authentication or integrity check failed",
+    "zh-TW": "檔案驗證或完整性檢查失敗"
+  },
+  "后台服务连接超时": {
+    "en": "Connecting to the background service timed out",
+    "zh-TW": "背景服務連線逾時"
+  },
+  "后台服务未启动引擎": {
+    "en": "The background service did not start the engine",
+    "zh-TW": "背景服務未啟動引擎"
+  },
+  "后台服务返回无效启动确认": {
+    "en": "The background service returned an invalid start confirmation",
+    "zh-TW": "背景服務傳回的啟動確認無效"
+  },
+  "服务引擎已退出": {
+    "en": "The service engine has quit",
+    "zh-TW": "服務引擎已結束"
+  },
+  "服务响应超时": {
+    "en": "The service did not respond in time",
+    "zh-TW": "服務回應逾時"
+  },
+  "服务租约连接已断开": {
+    "en": "The service lease connection is closed",
+    "zh-TW": "服務的租用連線已中斷"
+  },
+  "应用已释放服务租约": {
+    "en": "The app has released the service lease",
+    "zh-TW": "App 已釋放服務的租用"
+  },
+  "服务停止连接已断开": {
+    "en": "The service stop connection is closed",
+    "zh-TW": "服務的停止連線已中斷"
+  },
+  "服务连接已断开": {
+    "en": "The service connection is closed",
+    "zh-TW": "服務連線已中斷"
+  },
+  "无法跟踪重建后的服务引擎：{err}": {
+    "en": "Could not track the restarted service engine: {err}",
+    "zh-TW": "無法追蹤重新建立的服務引擎：{err}"
+  },
+  "服务响应无效": {
+    "en": "Invalid service response",
+    "zh-TW": "服務回應無效"
+  },
+  "服务引擎尚未退出，禁止重复启动": {
+    "en": "The service engine has not quit yet; it cannot be started twice",
+    "zh-TW": "服務引擎尚未結束，禁止重複啟動"
+  },
+  "仍在等待服务引擎退出，禁止重复启动": {
+    "en": "Still waiting for the service engine to quit; it cannot be started twice",
+    "zh-TW": "仍在等待服務引擎結束，禁止重複啟動"
+  },
+  "缺少服务账户": {
+    "en": "The service account is missing",
+    "zh-TW": "缺少服務帳號"
+  },
+  "服务账户无效": {
+    "en": "Invalid service account",
+    "zh-TW": "服務帳號無效"
+  },
+  "无效安装参数": {
+    "en": "Invalid installation arguments",
+    "zh-TW": "無效安裝參數"
+  },
+  "无效服务参数": {
+    "en": "Invalid service arguments",
+    "zh-TW": "無效服務參數"
+  },
+  "服务重复启动": {
+    "en": "The service was started twice",
+    "zh-TW": "服務重複啟動"
+  },
+  "后台服务拒绝其他账户": {
+    "en": "The background service rejected another account",
+    "zh-TW": "背景服務拒絕其他帳號"
+  },
+  "后台服务只接受用户会话": {
+    "en": "Background service only accepts interactive user sessions",
+    "zh-TW": "背景服務只接受使用者工作階段"
+  },
+  "后台服务只接受当前控制台用户会话": {
+    "en": "The background service accepts only the user session at the console",
+    "zh-TW": "背景服務只接受目前主控台的使用者工作階段"
+  },
+  "无法清理旧服务会话": {
+    "en": "Could not clean up an old service session",
+    "zh-TW": "無法清理舊服務工作階段"
+  },
+  "服务连接已关闭": {
+    "en": "The service connection is closed",
+    "zh-TW": "服務連線已關閉"
+  },
+  "首条请求必须启动接收引擎": {
+    "en": "The first request must start the client engine",
+    "zh-TW": "第一個要求必須是啟動被控電腦的引擎"
+  },
+  "应用或控制台会话已结束，未启动引擎": {
+    "en": "The app or console session has ended; the engine was not started",
+    "zh-TW": "App 或主控台工作階段已結束，未啟動引擎"
+  },
+  "控制台会话切换后无法重启服务引擎": {
+    "en": "Failed to restart service engine after Windows console session switch",
+    "zh-TW": "主控台工作階段切換後無法重新啟動服務引擎"
+  },
+  "引擎已启动": {
+    "en": "The engine has already started",
+    "zh-TW": "引擎已啟動"
+  },
+  "无法绑定引擎退出保护": {
+    "en": "Could not attach the engine quit protection",
+    "zh-TW": "無法附加引擎結束保護"
+  },
+  "无法启动服务引擎": {
+    "en": "Could not start the service engine",
+    "zh-TW": "無法啟動服務引擎"
+  },
+  "服务引擎尚未退出": {
+    "en": "The service engine has not quit yet",
+    "zh-TW": "服務引擎尚未結束"
+  },
+  "会话进程身份无效": {
+    "en": "Invalid session process identity",
+    "zh-TW": "工作階段處理程序的身分無效"
+  },
+  "当前控制台会话尚未准备，未启动引擎": {
+    "en": "The console session is not ready; the engine was not started",
+    "zh-TW": "目前的主控台工作階段尚未準備好，未啟動引擎"
+  },
+  "后台服务缺少会话进程访问权限": {
+    "en": "The background service lacks access to the session process",
+    "zh-TW": "背景服務缺少工作階段處理程序存取權限"
+  },
+  "服务访问失败": {
+    "en": "Could not access the service",
+    "zh-TW": "無法存取服務"
+  },
+  "服务管道身份不可信，未发送配对凭据": {
+    "en": "The service pipe cannot be trusted; no pairing credential was sent",
+    "zh-TW": "服務管道身分不可信，未傳送配對憑證資料"
+  },
+  "服务配置大小无效": {
+    "en": "Invalid service configuration size",
+    "zh-TW": "服務設定大小無效"
+  },
+  "服务配置缺少字段": {
+    "en": "The service configuration lacks a field",
+    "zh-TW": "服務設定缺少欄位"
+  },
+  "服务配置字段过长": {
+    "en": "A service configuration field is too long",
+    "zh-TW": "服務設定欄位過長"
+  },
+  "后台服务运行账户不匹配": {
+    "en": "The background service runs under an unexpected account",
+    "zh-TW": "背景服務的執行帳號不相符"
+  },
+  "服务启动路径无效": {
+    "en": "Invalid service launch path",
+    "zh-TW": "服務啟動路徑無效"
+  },
+  "服务程序路径不匹配，未发送配对凭据": {
+    "en": "The service program path does not match; no pairing credential was sent",
+    "zh-TW": "服務程式路徑不相符，未傳送配對憑證資料"
+  },
+  "后台服务未安装或需要更新，请停止共享后在共享设置中安装/更新服务": {
+    "en": "The background service is not installed or needs an update; stop sharing, then install or update it in Sharing Settings",
+    "zh-TW": "背景服務未安裝或需要更新，請停止共享後在共享設定中安裝/更新服務"
+  },
+  "启动后台服务失败：{value}": {
+    "en": "Could not start the background service: {value}",
+    "zh-TW": "無法啟動背景服務：{value}"
+  },
+  "管理员授权未完成，普通共享模式仍可使用": {
+    "en": "Administrator approval was not completed; standard sharing still works",
+    "zh-TW": "未完成系統管理員授權，一般共享模式仍可使用"
+  },
+  "后台服务安装/移除失败（{code}）：{message}": {
+    "en": "Installing or removing the background service failed ({code}): {message}",
+    "zh-TW": "背景服務安裝或移除失敗（{code}）：{message}"
+  },
+  "后台服务安装/移除失败（{code}），请检查服务目录权限及其他共享实例": {
+    "en": "Installing or removing the background service failed ({code}); check the service folder permissions and other sharing instances",
+    "zh-TW": "背景服務安裝或移除失敗（{code}），請檢查服務資料夾的權限及其他共享程式"
+  },
+  "停止服务失败": {
+    "en": "Could not stop the service",
+    "zh-TW": "無法停止服務"
+  },
+  "服务尚未退出，未替换文件": {
+    "en": "The service has not quit yet; no files were replaced",
+    "zh-TW": "服務尚未結束，未取代檔案"
+  },
+  "移除旧服务目录失败": {
+    "en": "Could not remove the old service folder",
+    "zh-TW": "無法移除舊的服務資料夾"
+  },
+  "后台服务版本不匹配，请停止共享后更新服务": {
+    "en": "The background service version does not match; stop sharing and update the service",
+    "zh-TW": "背景服務版本不相符，請停止共享後更新服務"
+  },
+  "服务连接参数无效": {
+    "en": "Invalid service connection arguments",
+    "zh-TW": "服務連線參數無效"
+  },
+  "服务目标地址无效": {
+    "en": "Invalid service target address",
+    "zh-TW": "服務目標位址無效"
+  },
+  "配对证书指纹无效": {
+    "en": "Invalid pairing certificate fingerprint",
+    "zh-TW": "配對憑證指紋無效"
+  },
+  "引擎证书过大": {
+    "en": "The engine certificate is too large",
+    "zh-TW": "引擎憑證過大"
+  },
+  "引擎证书不完整": {
+    "en": "The engine certificate is incomplete",
+    "zh-TW": "引擎憑證不完整"
+  },
+  "服务目录无效": {
+    "en": "Invalid service folder",
+    "zh-TW": "服務資料夾無效"
+  },
+  "Windows SHA-256 计算失败：0x{value}": {
+    "en": "Windows SHA-256 calculation failed: 0x{value}",
+    "zh-TW": "Windows SHA-256 計算失敗：0x{value}"
+  },
+  "无法读取服务校验文件": {
+    "en": "Could not read a file for service verification",
+    "zh-TW": "無法讀取服務驗證用的檔案"
+  },
+  "Windows 调用失败：{value}": {
+    "en": "A Windows call failed: {value}",
+    "zh-TW": "Windows 呼叫失敗：{value}"
+  },
+  "Windows 句柄失败：{value}": {
+    "en": "A Windows handle failed: {value}",
+    "zh-TW": "Windows 控制代碼無效：{value}"
+  },
+  "无法读取账户标识": {
+    "en": "Could not read the account ID",
+    "zh-TW": "無法讀取帳號識別碼"
+  },
+  "账户标识无效": {
+    "en": "Invalid account ID",
+    "zh-TW": "帳號識別碼無效"
+  },
+  "保护服务目录失败：{err}": {
+    "en": "Could not protect the service folder: {err}",
+    "zh-TW": "無法保護服務資料夾：{err}"
+  },
+  "无法定位 Program Files": {
+    "en": "Could not find Program Files",
+    "zh-TW": "找不到 Program Files"
+  },
+  "服务路径不允许重解析点": {
+    "en": "Reparse points are not allowed in the service path",
+    "zh-TW": "服務路徑不允許重新分析點"
+  },
+  "缺少内置运行文件：{relative}": {
+    "en": "A bundled runtime file is missing: {relative}",
+    "zh-TW": "缺少內建的執行檔案：{relative}"
+  },
+  "内置运行文件校验失败：{relative}": {
+    "en": "A bundled runtime file failed verification: {relative}",
+    "zh-TW": "內建的執行檔案驗證失敗：{relative}"
+  },
+  "无法定位应用目录": {
+    "en": "Could not find the app folder",
+    "zh-TW": "找不到 App 資料夾"
+  },
+  "缺少应用运行库：{name}": {
+    "en": "An app runtime library is missing: {name}",
+    "zh-TW": "缺少 App 執行階段程式庫：{name}"
+  },
+  "应用运行库校验失败：{name}": {
+    "en": "An app runtime library failed verification: {name}",
+    "zh-TW": "App 執行階段程式庫驗證失敗：{name}"
+  },
+  "内置屏幕": {
+    "en": "Built-in display",
+    "zh-TW": "內建螢幕"
+  },
+  "屏幕 {value}": {
+    "en": "Display {value}",
+    "zh-TW": "螢幕 {value}"
+  },
+  "无法定位鼠标": {
+    "en": "Could not move the pointer",
+    "zh-TW": "無法移動游標"
+  },
+  "需要辅助功能权限才能发送切换快捷键": {
+    "en": "Accessibility permission is needed to send the switch key press",
+    "zh-TW": "需要輔助使用權限才能送出切換按鍵"
+  },
+  "无法枚举显示输出": {
+    "en": "Could not list the display outputs",
+    "zh-TW": "無法列出顯示輸出"
+  },
+  "显示输出列表发生变化，请重试": {
+    "en": "The list of display outputs changed; please retry",
+    "zh-TW": "顯示輸出清單有變化，請重試"
+  },
+  "未找到该外接输出，请先恢复视频连接并重新扫描": {
+    "en": "The external output was not found; restore the video connection and scan again",
+    "zh-TW": "找不到該外接輸出，請先恢復視訊連線並重新掃描"
+  },
+  "请选择已启用的外接屏，暂不支持内置屏或镜像输出": {
+    "en": "Choose an enabled external display; built-in and mirrored outputs are not supported",
+    "zh-TW": "請選擇已啟用的外接螢幕，暫不支援內建螢幕或鏡像輸出"
+  },
+  "请保留 MacBook 内置屏或另一块活动屏幕，不能断开最后一块屏幕": {
+    "en": "Keep the MacBook display or another display active; the last display cannot be disconnected",
+    "zh-TW": "請保留 MacBook 內建螢幕或另一台使用中的螢幕，不能中斷最後一台螢幕"
+  },
+  "屏幕编号已被其他显示器使用，拒绝恢复错误输出": {
+    "en": "This display number is now used by another display; the wrong output was not restored",
+    "zh-TW": "這個螢幕編號已被其他螢幕使用，為避免恢復錯誤的輸出，已停止"
+  },
+  "保存的屏幕编号已属于其他显示器": {
+    "en": "The saved display number now belongs to another display",
+    "zh-TW": "儲存的螢幕編號現在屬於其他螢幕"
+  },
+  "外接输出已不可用，未再次停用": {
+    "en": "The external output is no longer available; it was not disabled again",
+    "zh-TW": "外接輸出已無法使用，未再次停用"
+  },
+  "系统未提供原生显示输出控制接口；请使用 DDC 或硬件切换器": {
+    "en": "The system has no native display output control; use DDC or a hardware switch",
+    "zh-TW": "系統未提供原生顯示輸出控制介面；請使用 DDC 或硬體切換器"
+  },
+  "显示输出恢复数据无效": {
+    "en": "Invalid display output restore data",
+    "zh-TW": "顯示輸出恢復資料無效"
+  },
+  "无法创建显示输出事务": {
+    "en": "Could not begin a display output change",
+    "zh-TW": "無法開始變更顯示輸出"
+  },
+  "原生输出控制失败：CGSConfigureDisplayEnabled={value}": {
+    "en": "Native output control failed: CGSConfigureDisplayEnabled={value}",
+    "zh-TW": "原生輸出控制失敗：CGSConfigureDisplayEnabled={value}"
+  },
+  "提交显示输出事务失败：{value}": {
+    "en": "Could not apply the display output change: {value}",
+    "zh-TW": "無法套用顯示輸出變更：{value}"
+  },
+  "已请求启用，但原显示器 UUID 尚未恢复；请重插视频线": {
+    "en": "Enabling was requested, but the original display UUID is not back yet; reconnect the video cable",
+    "zh-TW": "已要求啟用，但原螢幕的 UUID 尚未恢復；請重新插拔視訊線"
+  },
+  "输出已恢复，但无法恢复屏幕位置": {
+    "en": "The output is back, but the display position could not be restored",
+    "zh-TW": "輸出已恢復，但無法恢復螢幕位置"
+  },
+  "输出已恢复，但恢复屏幕位置失败": {
+    "en": "The output is back, but restoring the display position failed",
+    "zh-TW": "輸出已恢復，但恢復螢幕位置失敗"
+  },
+  "输出已恢复，但提交屏幕位置失败": {
+    "en": "The output is back, but applying the display position failed",
+    "zh-TW": "輸出已恢復，但套用螢幕位置失敗"
+  },
+  "缺少显示输出操作": {
+    "en": "The display output action is missing",
+    "zh-TW": "缺少顯示輸出操作"
+  },
+  "外接屏幕 {value}": {
+    "en": "External display {value}",
+    "zh-TW": "外接螢幕 {value}"
+  },
+  "缺少外接屏 UUID": {
+    "en": "The external display UUID is missing",
+    "zh-TW": "缺少外接螢幕 UUID"
+  },
+  "无效的显示输出操作": {
+    "en": "Invalid display output action",
+    "zh-TW": "無效的顯示輸出操作"
+  },
+  "无法枚举外接显示器，请稍后重试": {
+    "en": "Could not list the external displays; please retry shortly",
+    "zh-TW": "無法列出外接螢幕，請稍後重試"
+  },
+  "显示连接未提供可用的 I²C 通道（0x{value}）": {
+    "en": "The display connection has no usable I²C channel (0x{value})",
+    "zh-TW": "顯示連線未提供可用的 I²C 通道（0x{value}）"
+  },
+  "Intel DDC {message}失败（0x{value}）；请检查 DDC/CI、视频接口或转接设备。API 接受写入不代表实际画面已切换": {
+    "en": "Intel DDC {message} failed (0x{value}); check DDC/CI, the video port or the adapter. An accepted write does not mean the picture has switched",
+    "zh-TW": "Intel DDC {message}失敗（0x{value}）；請檢查 DDC/CI、視訊連接埠或轉接裝置。API 接受寫入不代表實際畫面已切換"
+  },
+  "写入": {
+    "en": "write",
+    "zh-TW": "寫入"
+  },
+  "读取": {
+    "en": "read",
+    "zh-TW": "讀取"
+  },
+  "Intel DDC Capabilities 读取失败（0x{value}）": {
+    "en": "Reading Intel DDC Capabilities failed (0x{value})",
+    "zh-TW": "Intel DDC Capabilities 讀取失敗（0x{value}）"
+  },
+  "选中的外接显示器当前未连接，请重新扫描；不会使用旧屏幕编号": {
+    "en": "The selected external display is not connected; scan again. An old display number will not be used",
+    "zh-TW": "選取的外接螢幕目前未連接，請重新掃描；不會使用舊的螢幕編號"
+  },
+  "无法唯一匹配 Intel 显示器的 I²C 通道；该接口可能不支持 DDC，或存在无法区分的同型号显示器": {
+    "en": "Could not match one I²C channel to this display on an Intel Mac; the port may not support DDC, or several identical displays cannot be told apart",
+    "zh-TW": "無法確定 Intel Mac 上這台螢幕的 I²C 通道；該連接埠可能不支援 DDC，或有無法區分的同型號螢幕"
+  },
+  "Intel DDC 失败：{message}": {
+    "en": "Intel DDC failed: {message}",
+    "zh-TW": "Intel DDC 失敗：{message}"
+  },
+  "内置屏不能作为允许断开的共用输出": {
+    "en": "Built-in display cannot be used as a disconnectable shared output",
+    "zh-TW": "內建螢幕不能作為允許中斷的共用輸出"
+  },
+  "Windows 自动选源仅支持一块活动外接输出，多屏请使用 DDC": {
+    "en": "Windows Signal Switch supports only one active external output; use DDC for several displays",
+    "zh-TW": "Windows 的 Signal Switch 只支援一台使用中的外接輸出，多螢幕請使用 DDC"
+  },
+  "恢复目标输出失败": {
+    "en": "Restoring the target output failed",
+    "zh-TW": "恢復目標輸出失敗"
+  },
+  "停用原输出失败": {
+    "en": "Disabling the previous output failed",
+    "zh-TW": "停用原輸出失敗"
+  },
+  "保留输出状态失败": {
+    "en": "Committing the output state failed",
+    "zh-TW": "保留輸出狀態失敗"
+  },
+  "等待显示器稳定失败": {
+    "en": "Waiting for the display to settle failed",
+    "zh-TW": "等待螢幕穩定失敗"
+  },
+  "无法启用拖放，可点击选择文件：{message}": {
+    "en": "Drag-and-drop unavailable; click to choose files instead: {message}",
+    "zh-TW": "無法使用拖放，可按一下選擇檔案：{message}"
+  },
+  "无法读取发送面板状态：{message}": {
+    "en": "Unable to read send panel status: {message}",
+    "zh-TW": "無法讀取傳送面板狀態：{message}"
+  },
+  "未确认时，下次切换会再次提醒": {
+    "en": "You will be asked again at the next switch",
+    "zh-TW": "未確認時，下次切換會再次提醒"
+  },
+  "当前显示本机：{value}": {
+    "en": "Now showing this computer: {value}",
+    "zh-TW": "目前顯示本機：{value}"
+  },
+  "当前显示另一台：{value}": {
+    "en": "Now showing the other computer: {value}",
+    "zh-TW": "目前顯示另一台：{value}"
+  },
+  "无法保存界面语言：{message}": {
+    "en": "Could not save the interface language: {message}",
+    "zh-TW": "無法儲存介面語言：{message}"
+  },
+  "Windows signal fallback requires exactly one active output; multiple screens or mirrored outputs must use DDC": {
+    "en": "Windows signal fallback requires exactly one active output; multiple screens or mirrored outputs must use DDC",
+    "zh-CN": "Windows 自动选源仅支持一块活动输出；多屏或镜像输出请使用 DDC",
+    "zh-TW": "Windows 的 Signal Switch 只支援一個使用中的輸出；多螢幕或鏡像輸出請使用 DDC"
+  },
+  "Select the active external output again": {
+    "en": "Select the active external output again",
+    "zh-CN": "请重新选择当前活动的外接输出",
+    "zh-TW": "請重新選擇目前使用中的外接輸出"
+  },
+  "Display topology is too large": {
+    "en": "Display topology is too large",
+    "zh-CN": "显示器布局过于复杂，无法读取",
+    "zh-TW": "螢幕配置過於複雜，無法讀取"
+  },
+  "Internal display cannot be selected as the shared signal output": {
+    "en": "Internal display cannot be selected as the shared signal output",
+    "zh-CN": "内置屏不能作为共用输出",
+    "zh-TW": "內建螢幕不能作為共用輸出"
+  },
+  "Display topology changed; retry after it stabilizes": {
+    "en": "Display topology changed; retry after it stabilizes",
+    "zh-CN": "显示器布局正在变化，请稳定后重试",
+    "zh-TW": "螢幕配置正在變動，請等穩定後重試"
+  },
+  "Monitor power request timed out/rejected; error={error}": {
+    "en": "Monitor power request timed out/rejected; error={error}",
+    "zh-CN": "显示器电源请求超时或被拒绝；错误={error}",
+    "zh-TW": "螢幕電源要求逾時或遭拒絕；錯誤={error}"
+  },
+  "Invalid signal recovery baseline": {
+    "en": "Invalid signal recovery baseline",
+    "zh-CN": "输出恢复基准无效",
+    "zh-TW": "輸出恢復基準無效"
+  },
+  "Software wake input rejected; error={error}; monitorWake={message}": {
+    "en": "Software wake input rejected; error={error}; monitorWake={message}",
+    "zh-CN": "软件唤醒输入被拒绝；错误={error}；显示器唤醒={message}",
+    "zh-TW": "軟體喚醒輸入遭拒絕；錯誤={error}；螢幕喚醒={message}"
+  },
+  "Cannot identify display device; retry after the display is available": {
+    "en": "Cannot identify display device; retry after the display is available",
+    "zh-CN": "无法识别显示设备，请在显示器可用后重试",
+    "zh-TW": "無法識別顯示裝置，請在螢幕可用後重試"
+  },
+  "Internal transfer key rejected; accepted={accepted}/{count}; error={error}": {
+    "en": "Internal transfer key rejected; accepted={accepted}/{count}; error={error}",
+    "zh-CN": "内部切换按键被拒绝；已接受={accepted}/{count}；错误={error}",
+    "zh-TW": "內部切換按鍵遭拒絕；已接受={accepted}/{count}；錯誤={error}"
+  },
+  "Selected monitor is not connected": {
+    "en": "Selected monitor is not connected",
+    "zh-CN": "所选显示器未连接",
+    "zh-TW": "所選螢幕未連接"
+  },
+  "Invalid input value": {
+    "en": "Invalid input value",
+    "zh-CN": "输入源数值无效",
+    "zh-TW": "輸入源數值無效"
+  },
+  "Unsupported native command": {
+    "en": "Unsupported native command",
+    "zh-CN": "不支持的原生操作",
+    "zh-TW": "不支援的原生操作"
+  },
+  "Native request too large": {
+    "en": "Native request too large",
+    "zh-CN": "原生请求过大",
+    "zh-TW": "原生要求過大"
+  },
+  "Invalid native request": {
+    "en": "Invalid native request",
+    "zh-CN": "原生请求无效",
+    "zh-TW": "原生要求無效"
+  },
+  "Invalid shortcut target": {
+    "en": "Invalid shortcut target",
+    "zh-CN": "切换目标无效",
+    "zh-TW": "切換目標無效"
+  },
+  "RandR 1.5 is required": {
+    "en": "RandR 1.5 is required",
+    "zh-CN": "需要 RandR 1.5",
+    "zh-TW": "需要 RandR 1.5"
+  },
+  "Wayland is not supported for input control; select Ubuntu on Xorg": {
+    "en": "Wayland is not supported for input control; select Ubuntu on Xorg",
+    "zh-CN": "Wayland 不支持键鼠控制，请在登录时选择 Ubuntu on Xorg",
+    "zh-TW": "Wayland 不支援鍵鼠控制，請在登入時選擇 Ubuntu on Xorg"
+  },
+  "Cannot open X11 display": {
+    "en": "Cannot open X11 display",
+    "zh-CN": "无法打开 X11 显示",
+    "zh-TW": "無法開啟 X11 顯示"
+  },
+  "External display": {
+    "en": "External display",
+    "zh-CN": "外接显示器",
+    "zh-TW": "外接螢幕"
+  }
+}

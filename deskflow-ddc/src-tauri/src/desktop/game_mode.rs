@@ -2,7 +2,7 @@
 //! (edge_lock.rs), and its state lives in runtime/edge_lock/game_mode.rs.
 
 use super::*;
-use crate::i18n::pick;
+use crate::i18n::tr;
 
 pub(super) type Item = CheckMenuItem<tauri::Wry>;
 
@@ -19,15 +19,15 @@ pub(super) fn sync(item: &Item, state: &Snapshot) {
     let _ = item.set_enabled(state.can_change_game_mode());
 }
 
-pub(super) fn label() -> &'static str {
-    pick("游戏模式", "Game Mode")
+pub(super) fn label() -> String {
+    tr("游戏模式")
 }
 
-pub(super) fn state_label(on: bool) -> &'static str {
+pub(super) fn state_label(on: bool) -> String {
     if on {
-        pick("游戏模式已开启", "Game Mode on")
+        tr("游戏模式已开启")
     } else {
-        pick("游戏模式已关闭", "Game Mode off")
+        tr("游戏模式已关闭")
     }
 }
 

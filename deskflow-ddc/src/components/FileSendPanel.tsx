@@ -6,6 +6,7 @@ import { useFileDrop } from '../hooks/useFileDrop'
 import { usePanelSize } from '../hooks/usePanelSize'
 import { formatBytes } from '../shared/transfers'
 import { t, useLocale } from '../i18n'
+import { translateLabel, translateRuntimeMessage } from '../i18n/runtime-messages'
 import { cn } from '../lib/utils'
 
 export function FileSendStatus({
@@ -48,7 +49,11 @@ export function FileSendStatus({
                   ? t('等待对方处理同名项目')
                   : ''
 
-  const detail = (message !== title ? message : '') || activity?.error || activity?.label || ''
+  const shownMessage = translateRuntimeMessage(message)
+  const detail =
+    (shownMessage !== title ? shownMessage : '') ||
+    translateRuntimeMessage(activity?.error ?? '') ||
+    translateLabel(activity?.label ?? '')
   const isError = error || !!activity?.error
 
   if (!activity && !detail) return null

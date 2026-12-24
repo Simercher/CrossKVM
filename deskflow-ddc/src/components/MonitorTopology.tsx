@@ -10,6 +10,7 @@ import {
   switchTargets,
 } from '../shared/workspace'
 import { t } from '../i18n'
+import { translateRuntimeMessage } from '../i18n/runtime-messages'
 
 export interface MonitorTopologyProps {
   state: Snapshot
@@ -109,13 +110,15 @@ export function MonitorTopology({
     !!state.displayDeviceId
   const sourceActionsDisabled = busy || state.switching || !!state.emergencyStopping
 
-  const monitorName =
+  const scannedName =
     (state.config.displayMethod === 'peer-ddc'
       ? t('由对端代理 DDC')
       : state.config.displayMethod === 'signal'
         ? state.outputDisplays?.find((m) => m.id === state.config.outputId)?.name
         : undefined) ||
-    state.monitors.find((m) => m.id === state.config.displayId)?.name ||
+    state.monitors.find((m) => m.id === state.config.displayId)?.name
+  const monitorName =
+    (scannedName && translateRuntimeMessage(scannedName)) ||
     (state.config.displayId ? t('已配置的显示器') : t('等待选择显示器'))
 
   const picture = pictureCommandLabel(state)
@@ -412,7 +415,7 @@ export function MonitorTopology({
       {state.clipboardSync && (
         <div className="border-t border-border bg-muted/40 px-5 py-2.5 text-[12px]">
           <div className="flex items-center justify-between gap-3">
-            <span className="truncate text-foreground">{state.clipboardSync.message}</span>
+            <span className="truncate text-foreground">{translateRuntimeMessage(state.clipboardSync.message)}</span>
             {state.clipboardSync.kind === 'syncing' && state.clipboardSync.percent != null && (
               <span className="shrink-0 font-mono text-muted-foreground tabular-nums">
                 {clipboardProgress}%

@@ -16,6 +16,7 @@ import { displayMappingValid, type ActionRunner } from '../shared/workspace'
 import { followProjectLink, projectLinks } from '../transport/project-links'
 import type { Action, Config, InputProtocol, ProtocolChoice, Snapshot } from '../shared/types'
 import { t } from '../i18n'
+import { translateRuntimeMessage } from '../i18n/runtime-messages'
 import { cn } from '../lib/utils'
 
 export interface DisplayPageProps {
@@ -148,7 +149,7 @@ export function DisplayPage({
     ...state.monitors.map((monitor, index) => ({
       value: monitor.id,
       label:
-        monitor.name +
+        translateRuntimeMessage(monitor.name) +
         (state.monitors.filter((m) => m.name === monitor.name).length > 1
           ? t(' · 设备 {index}', { index: index + 1 })
           : ''),
@@ -215,7 +216,7 @@ export function DisplayPage({
           : ''
       return {
         value: screen.id,
-        label: `${screen.name} · ${screen.bounds.width} × ${screen.bounds.height}${suffix}`,
+        label: `${translateRuntimeMessage(screen.name)} · ${screen.bounds.width} × ${screen.bounds.height}${suffix}`,
         disabled: !!reason,
         title: reason ?? undefined,
       }
@@ -667,7 +668,9 @@ export function DisplayPage({
                   <p>{t('内置屏、本机独立屏幕、镜像输出或未激活的显示器不能作为允许断开的共用输出。')}</p>
                   {unavailableOutputs.map(({ screen, reason }) => (
                     <p key={screen.id} className="text-foreground">
-                      <span className="font-medium">{screen.name}</span>：{reason}
+                      <span className="font-medium">{translateRuntimeMessage(screen.name)}</span>
+                      {t('：')}
+                      {reason}
                     </p>
                   ))}
                 </div>
@@ -702,7 +705,7 @@ export function DisplayPage({
             )}
             <SettingRow
               title={t('检测输出控制条件')}
-              meta={outputCheck ? outputCheck.detail : undefined}
+              meta={outputCheck ? translateRuntimeMessage(outputCheck.detail) : undefined}
             >
               <Button
                 type="button"

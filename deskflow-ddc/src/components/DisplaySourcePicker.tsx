@@ -3,6 +3,7 @@ import { Loader2 } from 'lucide-react'
 import { Button, Card } from './ui/primitives'
 import type { Action, Snapshot } from '../shared/types'
 import { t } from '../i18n'
+import { translateRuntimeMessage } from '../i18n/runtime-messages'
 import { cn } from '../lib/utils'
 
 export interface DisplaySourcePickerProps {
@@ -28,7 +29,10 @@ export function DisplaySourcePicker({
   const visible =
     state.config.mode === 'sharing' && state.connected && !!state.peer && (checking || unknown || expanded)
   const disabled = busy || state.switching || !!state.emergencyStopping || checking
-  const reason = state.displaySource?.kind === 'unknown' ? state.displaySource.reason : ''
+  const reason =
+    state.displaySource?.kind === 'unknown'
+      ? translateRuntimeMessage(state.displaySource.reason)
+      : ''
 
   const confirmedKey =
     state.displaySource?.kind === 'ddc' || state.displaySource?.kind === 'manual'

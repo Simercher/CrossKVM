@@ -288,6 +288,18 @@ pub(super) fn open(app: &tauri::AppHandle, focus: bool) {
     });
 }
 
+fn window_title() -> String {
+    tr("Deskflow DDC · 发送文件")
+}
+
+/// The panel is a window of its own, which outlives a language change.
+pub(super) fn refresh_locale(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window(LABEL) {
+        let _ = window.set_title(&window_title());
+        let _ = window.emit_to(LABEL, "locale-changed", crate::i18n::current().name());
+    }
+}
+
 fn present(app: &tauri::AppHandle, focus: bool) -> Result<()> {
     app.state::<Panel>().interaction.lock().unwrap().open();
     let window = match app.get_webview_window(LABEL) {
@@ -304,7 +316,7 @@ fn present(app: &tauri::AppHandle, focus: bool) -> Result<()> {
                     .into(),
                 ),
             )
-            .title("Deskflow DDC · 发送文件")
+            .title(window_title())
             .inner_size(WIDTH, HEIGHT)
             .resizable(false)
             .decorations(false)
@@ -639,9 +651,9 @@ pub(super) async fn file_send_action(
                         .file()
                         .set_parent(&window)
                         .set_title(if folder {
-                            "选择要发送的目录"
+                            tr("选择要发送的目录")
                         } else {
-                            "选择要发送的文件"
+                            tr("选择要发送的文件")
                         });
                     let selected = if folder {
                         picker.blocking_pick_folder().map(|p| vec![p])
@@ -746,18 +758,18 @@ fn refresh_activity(app: &tauri::AppHandle, runtime: &Runtime) {
     }
 }
 
-pub(super) fn tooltip_suffix(app: &tauri::AppHandle) -> Option<&'static str> {
+pub(super) fn tooltip_suffix(app: &tauri::AppHandle) -> Option<String> {
     let panel = app.try_state::<Panel>()?;
     let view = panel.view.lock().unwrap();
     if view.error {
-        return Some("文件发送需要处理");
+        return Some(tr("文件发送需要处理"));
     }
     match view.activity.as_ref()?.status.as_str() {
-        "complete" => Some("文件已发送完成"),
-        "paused" => Some("文件发送已暂停"),
-        "cancelled" => Some("文件发送已取消"),
-        "waiting" => Some("文件等待对方接收"),
-        "transferring" | "connecting" => Some("文件发送中"),
+        "complete" => Some(tr("文件已发送完成")),
+        "paused" => Some(tr("文件发送已暂停")),
+        "cancelled" => Some(tr("文件发送已取消")),
+        "waiting" => Some(tr("文件等待对方接收")),
+        "transferring" | "connecting" => Some(tr("文件发送中")),
         _ => None,
     }
 }

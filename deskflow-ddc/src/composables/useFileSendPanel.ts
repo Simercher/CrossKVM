@@ -2,7 +2,6 @@ import { computed, onMounted, onUnmounted, readonly, shallowRef } from 'vue'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import type { TransferStatus } from '../shared/transfers'
-import { t } from '../i18n'
 
 export interface FileSendActivity {
   id: string
@@ -40,8 +39,8 @@ export function useFileSendPanel() {
     peerName: '',
     peerId: null,
     disabledReason: preview
-      ? t('浏览器预览，发送文件请使用桌面 App')
-      : t('正在读取连接状态…'),
+      ? '浏览器预览，发送文件请使用桌面 App'
+      : '正在读取连接状态…',
     busy: false,
     message: null,
     error: false,
@@ -100,7 +99,7 @@ export function useFileSendPanel() {
       unlisten = stop
       apply(await invoke<FileSendView>('file_send_snapshot'))
     } catch (e) {
-      if (!disposed) error.value = t('无法读取发送面板状态：{error}', { error: String(e) })
+      if (!disposed) error.value = `无法读取发送面板状态：${String(e)}`
     }
   })
   onUnmounted(() => {

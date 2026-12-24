@@ -135,7 +135,7 @@ pub(super) unsafe fn button(state: &Popup, draw: &DRAWITEMSTRUCT) {
         };
         text(
             dc,
-            if local { "本机" } else { "另一台" },
+            &if local { tr("本机") } else { tr("另一台") },
             RECT {
                 left: px(48, dpi),
                 top: px(5, dpi),
@@ -177,6 +177,6 @@ pub(super) unsafe fn button(state: &Popup, draw: &DRAWITEMSTRUCT) {
         DeleteObject(pen);
         return;
     }
-    text(dc, "稍后确认", r, state.fonts[0], color, DT_CENTER);
+    text(dc, &tr("稍后确认"), r, state.fonts[0], color, DT_CENTER);
     RestoreDC(dc, saved);
 }

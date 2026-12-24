@@ -3,6 +3,23 @@
 
 typedef void (*DDCSourceAction)(uint64_t ticket, int choice);
 
+// Every text comes from the backend in the interface language, as UTF-8.
+// Mirrored by `Texts` in src-tauri/src/desktop/display_source/macos.rs.
+typedef struct {
+    const char *title;
+    const char *description;
+    const char *local;
+    const char *peer;
+    const char *localName;
+    const char *peerName;
+    const char *localAccessibility;
+    const char *peerAccessibility;
+    const char *status;
+    const char *hint;
+    const char *later;
+    const char *close;
+} DDCSourceTexts;
+
 // Rounded AppKit bezels keep their intrinsic height even in a taller frame.
 // Draw the full button bounds so vertical padding is visible and clickable.
 @interface DDCSourceButtonCell : NSButtonCell
@@ -42,12 +59,21 @@ typedef void (*DDCSourceAction)(uint64_t ticket, int choice);
 @property(nonatomic) BOOL pending;
 @property(nonatomic) NSButton *localButton;
 @property(nonatomic) NSButton *peerButton;
+@property(nonatomic) NSButton *closeButton;
+@property(nonatomic) NSButton *laterButton;
+@property(nonatomic) NSTextField *titleLabel;
+@property(nonatomic) NSTextField *descriptionLabel;
+@property(nonatomic) NSTextField *hintLabel;
 @property(nonatomic) NSTextField *statusLabel;
 @property(nonatomic) NSLayoutConstraint *statusHeight;
-- (void)updateLocal:(NSString *)local peer:(NSString *)peer busy:(BOOL)busy error:(NSString *)error;
+- (void)updateTexts:(const DDCSourceTexts *)texts busy:(BOOL)busy error:(BOOL)error;
 @end
 
 static DDCSourceController *sourceController;
+
+static NSString *string(const char *text) {
+    return (text ? [NSString stringWithUTF8String:text] : nil) ?: @"";
+}
 
 static NSTextField *label(NSString *text, CGFloat size, NSColor *color) {
     NSTextField *field = [NSTextField wrappingLabelWithString:text];
@@ -92,13 +118,13 @@ static NSButton *choiceButton(id target, SEL action, NSString *symbol) {
     ]];
     NSTextField *brand = label(@"Deskflow DDC", 11, NSColor.secondaryLabelColor);
     brand.font = [NSFont systemFontOfSize:11 weight:NSFontWeightSemibold];
-    NSButton *close = [DDCSourceButton buttonWithImage:[NSImage imageWithSystemSymbolName:@"xmark.circle.fill" accessibilityDescription:@"关闭提醒"] target:self action:@selector(dismiss:)];
+    NSButton *close = [DDCSourceButton buttonWithImage:[NSImage imageWithSystemSymbolName:@"xmark.circle.fill" accessibilityDescription:nil] target:self action:@selector(dismiss:)];
     close.bordered = NO;
     close.contentTintColor = NSColor.tertiaryLabelColor;
-    close.toolTip = @"关闭提醒";
     close.translatesAutoresizingMaskIntoConstraints = NO;
     [close.widthAnchor constraintEqualToConstant:22].active = YES;
     [close.heightAnchor constraintEqualToConstant:22].active = YES;
+    self.closeButton = close;
     NSView *space = [[NSView alloc] init];
     [space setContentHuggingPriority:1 forOrientation:NSLayoutConstraintOrientationHorizontal];
     NSStackView *header = [NSStackView stackViewWithViews:@[brand, space, close]];
@@ -106,16 +132,18 @@ static NSButton *choiceButton(id target, SEL action, NSString *symbol) {
     header.alignment = NSLayoutAttributeCenterY;
     [stack addArrangedSubview:header];
     [header.widthAnchor constraintEqualToAnchor:stack.widthAnchor].active = YES;
-    NSTextField *title = label(@"共用显示器正显示哪台？", 16, NSColor.labelColor);
+    NSTextField *title = label(@"", 16, NSColor.labelColor);
     title.font = [NSFont systemFontOfSize:16 weight:NSFontWeightSemibold];
     [stack addArrangedSubview:title];
-    NSTextField *description = label(@"请按实际画面选择，让下一次切换方向正确。", 12, NSColor.secondaryLabelColor);
+    self.titleLabel = title;
+    NSTextField *description = label(@"", 12, NSColor.secondaryLabelColor);
     [stack addArrangedSubview:description];
+    self.descriptionLabel = description;
     self.localButton = choiceButton(self, @selector(local:), @"laptopcomputer");
     self.peerButton = choiceButton(self, @selector(peer:), @"display");
     [stack addArrangedSubview:self.localButton];
     [stack addArrangedSubview:self.peerButton];
-    self.statusLabel = label(@"仅确认来源，不切屏或转移键鼠。", 11, NSColor.secondaryLabelColor);
+    self.statusLabel = label(@"", 11, NSColor.secondaryLabelColor);
     [stack addArrangedSubview:self.statusLabel];
     // Ordinary guidance needs one line; only errors reserve up to three lines.
     self.statusHeight = [self.statusLabel.heightAnchor constraintEqualToConstant:16];
@@ -123,12 +151,14 @@ static NSButton *choiceButton(id target, SEL action, NSString *symbol) {
     NSBox *line = [[NSBox alloc] init];
     line.boxType = NSBoxSeparator;
     [stack addArrangedSubview:line];
-    NSTextField *hint = label(@"未确认时，下次切换会再次提醒", 10, NSColor.secondaryLabelColor);
-    NSButton *later = [DDCSourceButton buttonWithTitle:@"稍后确认" target:self action:@selector(dismiss:)];
+    NSTextField *hint = label(@"", 10, NSColor.secondaryLabelColor);
+    self.hintLabel = hint;
+    NSButton *later = [DDCSourceButton buttonWithTitle:@"" target:self action:@selector(dismiss:)];
     later.bezelStyle = NSBezelStyleRegularSquare;
     later.font = [NSFont systemFontOfSize:11 weight:NSFontWeightMedium];
     [later.heightAnchor constraintEqualToConstant:30].active = YES;
     [later.widthAnchor constraintEqualToConstant:86].active = YES;
+    self.laterButton = later;
     NSStackView *footer = [NSStackView stackViewWithViews:@[hint, later]];
     footer.orientation = NSUserInterfaceLayoutOrientationHorizontal;
     footer.alignment = NSLayoutAttributeCenterY;
@@ -139,20 +169,27 @@ static NSButton *choiceButton(id target, SEL action, NSString *symbol) {
     }
     self.view = content;
 }
-- (void)updateLocal:(NSString *)local peer:(NSString *)peer busy:(BOOL)busy error:(NSString *)error {
+- (void)updateTexts:(const DDCSourceTexts *)texts busy:(BOOL)busy error:(BOOL)error {
     (void)self.view;
-    self.localButton.title = [@"本机：" stringByAppendingString:local];
-    self.peerButton.title = [@"另一台：" stringByAppendingString:peer];
-    self.localButton.toolTip = local;
-    self.peerButton.toolTip = peer;
-    self.localButton.accessibilityLabel = [@"当前显示本机：" stringByAppendingString:local];
-    self.peerButton.accessibilityLabel = [@"当前显示另一台：" stringByAppendingString:peer];
+    // The view outlives a language change, so every text is set again.
+    self.titleLabel.stringValue = string(texts->title);
+    self.descriptionLabel.stringValue = string(texts->description);
+    self.hintLabel.stringValue = string(texts->hint);
+    self.laterButton.title = string(texts->later);
+    self.closeButton.toolTip = string(texts->close);
+    self.closeButton.accessibilityLabel = string(texts->close);
+    self.localButton.title = string(texts->local);
+    self.peerButton.title = string(texts->peer);
+    self.localButton.toolTip = string(texts->localName);
+    self.peerButton.toolTip = string(texts->peerName);
+    self.localButton.accessibilityLabel = string(texts->localAccessibility);
+    self.peerButton.accessibilityLabel = string(texts->peerAccessibility);
     self.localButton.enabled = !busy;
     self.peerButton.enabled = !busy;
-    self.statusLabel.stringValue = error.length ? error : (busy ? @"正在同步画面来源…" : @"仅确认来源，不切屏或转移键鼠。");
-    self.statusLabel.toolTip = error.length ? error : nil;
-    self.statusLabel.textColor = error.length ? NSColor.systemRedColor : NSColor.secondaryLabelColor;
-    self.statusHeight.constant = error.length ? 42 : 16;
+    self.statusLabel.stringValue = string(texts->status);
+    self.statusLabel.toolTip = error ? string(texts->status) : nil;
+    self.statusLabel.textColor = error ? NSColor.systemRedColor : NSColor.secondaryLabelColor;
+    self.statusHeight.constant = error ? 42 : 16;
 }
 - (void)local:(id)sender { (void)sender; if (self.action) self.action(self.ticket, 1); }
 - (void)peer:(id)sender { (void)sender; if (self.action) self.action(self.ticket, 2); }
@@ -160,10 +197,9 @@ static NSButton *choiceButton(id target, SEL action, NSString *symbol) {
 - (void)cancelOperation:(id)sender { [self dismiss:sender]; }
 @end
 
-bool ddc_source_popover_show(void *statusItem, uint64_t ticket, const char *local,
-                             const char *peer, bool busy, const char *error,
-                             DDCSourceAction action) {
-    if (!NSThread.isMainThread || !statusItem || !action) return false;
+bool ddc_source_popover_show(void *statusItem, uint64_t ticket, const DDCSourceTexts *texts,
+                             bool busy, bool error, DDCSourceAction action) {
+    if (!NSThread.isMainThread || !statusItem || !texts || !action) return false;
     NSStatusItem *item = (__bridge NSStatusItem *)statusItem;
     NSStatusBarButton *anchor = item.button;
     if (!anchor || !anchor.window) return false;
@@ -180,9 +216,7 @@ bool ddc_source_popover_show(void *statusItem, uint64_t ticket, const char *loca
     if (sourceController.popover.shown && !existing) [sourceController.popover close];
     sourceController.ticket = ticket;
     sourceController.action = action;
-    [sourceController updateLocal:[NSString stringWithUTF8String:local] ?: @"本机"
-                             peer:[NSString stringWithUTF8String:peer] ?: @"另一台"
-                             busy:busy error:error ? [NSString stringWithUTF8String:error] : nil];
+    [sourceController updateTexts:texts busy:busy error:error];
     [sourceController.view layoutSubtreeIfNeeded];
     NSSize size = sourceController.view.fittingSize;
     sourceController.popover.contentSize = NSMakeSize(344, size.height);

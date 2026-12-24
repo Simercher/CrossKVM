@@ -61,7 +61,7 @@ fn ensure_active(app: &tauri::AppHandle) -> Result<()> {
     ensure!(!app.state::<ExitState>().requested(), "应用正在退出");
     Ok(())
 }
-async fn folder(app: &tauri::AppHandle, title: &'static str) -> Result<Option<std::path::PathBuf>> {
+async fn folder(app: &tauri::AppHandle, title: String) -> Result<Option<std::path::PathBuf>> {
     let app = app.clone();
     let file = tauri::async_runtime::spawn_blocking(move || {
         app.dialog().file().set_title(title).blocking_pick_folder()
@@ -95,7 +95,7 @@ async fn dispatch_file(
                 handle
                     .dialog()
                     .file()
-                    .set_title("选择要发送的文件")
+                    .set_title(crate::i18n::tr("选择要发送的文件"))
                     .blocking_pick_files()
             })
             .await?;
@@ -114,7 +114,8 @@ async fn dispatch_file(
         }
         FileAction::Accept { id } => {
             let destination = if runtime.transfers.needs_destination(id)? {
-                let Some(path) = folder(app, "选择接收文件的保存位置").await? else {
+                let Some(path) = folder(app, crate::i18n::tr("选择接收文件的保存位置")).await?
+                else {
                     return Ok(());
                 };
                 Some(path)

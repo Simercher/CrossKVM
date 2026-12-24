@@ -22,6 +22,10 @@ use windows_sys::Win32::{
 #[path = "windows_paint.rs"]
 mod paint;
 
+// Unscaled size. The English heading and description need more than 350 px.
+const WIDTH: i32 = 420;
+const CONTENT_WIDTH: i32 = WIDTH - 40;
+const HEIGHT: i32 = 308;
 const CLASS: &str = "DeskflowDDCSourcePopover";
 const LOCAL: usize = 101;
 const PEER: usize = 102;
@@ -47,6 +51,7 @@ struct Control {
 struct Popup {
     owned_by_window: bool,
     ticket: u64,
+    locale: crate::i18n::Locale,
     controls: Vec<Control>,
     fonts: [HFONT; 3],
     local: HWND,
@@ -358,6 +363,7 @@ unsafe fn create(owner: HWND, x: i32, y: i32, ticket: u64) -> Result<HWND> {
     let mut allocation = Box::new(Popup {
         owned_by_window: false,
         ticket,
+        locale: crate::i18n::current(),
         controls: vec![],
         fonts: [null_mut(); 3],
         local: null_mut(),
@@ -374,12 +380,12 @@ unsafe fn create(owner: HWND, x: i32, y: i32, ticket: u64) -> Result<HWND> {
     let hwnd = CreateWindowExW(
         EX_STYLE,
         class.as_ptr(),
-        wide("确认当前画面 · Deskflow DDC").as_ptr(),
+        wide(&tr("确认当前画面 · Deskflow DDC")).as_ptr(),
         STYLE,
         x,
         y,
-        360,
-        308,
+        WIDTH,
+        HEIGHT,
         owner,
         null_mut(),
         wc.hInstance,
@@ -399,43 +405,43 @@ unsafe fn create(owner: HWND, x: i32, y: i32, ticket: u64) -> Result<HWND> {
             "STATIC",
             "Deskflow DDC",
             0,
-            (20, 16, 270, 18),
+            (20, 16, CONTENT_WIDTH - 50, 18),
             FontKind::Small,
             false,
         )?;
         control(
             hwnd,
             "STATIC",
-            "共用显示器正显示哪台？",
+            &tr("共用显示器正显示哪台？"),
             0,
-            (20, 42, 320, 24),
+            (20, 42, CONTENT_WIDTH, 24),
             FontKind::Heading,
             false,
         )?;
         control(
             hwnd,
             "STATIC",
-            "请按实际画面选择，让下一次切换方向正确。",
+            &tr("请按实际画面选择，让下一次切换方向正确。"),
             0,
-            (20, 72, 320, 26),
+            (20, 72, CONTENT_WIDTH, 26),
             FontKind::Body,
             false,
         )?;
         (*state).local = control(
             hwnd,
             "BUTTON",
-            "本机",
+            &tr("本机"),
             LOCAL,
-            (20, 104, 320, 50),
+            (20, 104, CONTENT_WIDTH, 50),
             FontKind::Body,
             false,
         )?;
         (*state).peer = control(
             hwnd,
             "BUTTON",
-            "另一台",
+            &tr("另一台"),
             PEER,
-            (20, 164, 320, 50),
+            (20, 164, CONTENT_WIDTH, 50),
             FontKind::Body,
             false,
         )?;
@@ -444,34 +450,34 @@ unsafe fn create(owner: HWND, x: i32, y: i32, ticket: u64) -> Result<HWND> {
             "STATIC",
             "",
             0,
-            (20, 226, 320, 18),
+            (20, 226, CONTENT_WIDTH, 18),
             FontKind::Small,
             false,
         )?;
         control(
             hwnd,
             "STATIC",
-            "未确认，下次切换仍会提醒",
+            &tr("未确认，下次切换仍会提醒"),
             0,
-            (20, 269, 216, 16),
+            (20, 269, CONTENT_WIDTH - 104, 16),
             FontKind::Small,
             true,
         )?;
         control(
             hwnd,
             "BUTTON",
-            "稍后确认",
+            &tr("稍后确认"),
             LATER,
-            (244, 260, 96, 32),
+            (WIDTH - 116, 260, 96, 32),
             FontKind::Body,
             true,
         )?;
         control(
             hwnd,
             "BUTTON",
-            "关闭提醒",
+            &tr("关闭提醒"),
             CLOSE,
-            (318, 9, 28, 28),
+            (WIDTH - 42, 9, 28, 28),
             FontKind::Body,
             false,
         )?;
@@ -563,8 +569,8 @@ unsafe fn place(hwnd: HWND, activate: bool) -> Result<()> {
     let dpi = GetDpiForWindow(hwnd).max(96);
     layout(hwnd, dpi);
     let (width, height) = (
-        px(360, dpi),
-        px(308 + if (*state).error { 26 } else { 0 }, dpi),
+        px(WIDTH, dpi),
+        px(HEIGHT + if (*state).error { 26 } else { 0 }, dpi),
     );
     let (x, y) = position(
         bounds(info.rcWork),
@@ -637,8 +643,10 @@ pub(super) fn show(app: &tauri::AppHandle, view: View) -> Result<()> {
                 });
             let (_, bar) = taskbar(icon)?;
             let old = CURRENT.with(Cell::get);
-            let existing =
+            let same_ticket =
                 !old.is_null() && !data(old).is_null() && (*data(old)).ticket == view.ticket;
+            // The fixed texts are set on creation.
+            let existing = same_ticket && (*data(old)).locale == crate::i18n::current();
             if !old.is_null() && !existing {
                 DestroyWindow(old);
             }
@@ -654,21 +662,22 @@ pub(super) fn show(app: &tauri::AppHandle, view: View) -> Result<()> {
             (*state).icon = icon;
             SetWindowTextW(
                 (*state).local,
-                wide(&format!("本机：{}", (*state).local_name)).as_ptr(),
+                wide(&tr(&format!("本机：{}", (*state).local_name))).as_ptr(),
             );
             SetWindowTextW(
                 (*state).peer,
-                wide(&format!("另一台：{}", (*state).peer_name)).as_ptr(),
+                wide(&tr(&format!("另一台：{}", (*state).peer_name))).as_ptr(),
             );
             EnableWindow((*state).local, !view.busy as i32);
             EnableWindow((*state).peer, !view.busy as i32);
-            let message = view.error.as_deref().unwrap_or(if view.busy {
-                "正在同步画面来源…"
-            } else {
-                "仅确认来源，不切屏或转移键鼠。"
-            });
-            SetWindowTextW((*state).status, wide(message).as_ptr());
-            place(hwnd, !existing)
+            let message = match &view.error {
+                Some(error) => tr(error),
+                None if view.busy => tr("正在同步画面来源…"),
+                None => tr("仅确认来源，不切屏或转移键鼠。"),
+            };
+            SetWindowTextW((*state).status, wide(&message).as_ptr());
+            // A window created again only for its language keeps the focus elsewhere.
+            place(hwnd, !same_ticket)
         }
     })?
 }

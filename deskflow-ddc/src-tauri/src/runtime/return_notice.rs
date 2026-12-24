@@ -13,12 +13,12 @@ pub enum ReturnNotice {
 }
 
 impl ReturnNotice {
-    pub fn label(self) -> &'static str {
-        use crate::i18n::pick;
+    pub fn label(self) -> String {
+        use crate::i18n::tr;
         match self {
-            Self::Returned => pick("已返回 Mac", "Returned to Mac"),
-            Self::Disconnected => pick("连接已断开", "Disconnected"),
-            Self::CheckInput => pick("请检查显示器输入源", "Check display input"),
+            Self::Returned => tr("已返回 Mac"),
+            Self::Disconnected => tr("连接已断开"),
+            Self::CheckInput => tr("请检查显示器输入源"),
         }
     }
 }

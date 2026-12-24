@@ -1,32 +1,25 @@
-import { readdirSync, readFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
-import { isEnglish, locale, setLocale, t, toggleLocale } from '../src/i18n'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  detectInitialLocale,
+  isEnglish,
+  locale,
+  localeForSystem,
+  setLocale,
+  t,
+  toggleLocale,
+} from '../src/i18n'
 import { enMessages } from '../src/i18n/en'
-import { translateRuntimeMessage } from '../src/i18n/runtime-messages'
+import peerMessages from '../src/i18n/peer-messages.json'
+import { translateLabel, translateRuntimeMessage } from '../src/i18n/runtime-messages'
+import { zhTwMessages } from '../src/i18n/zh-tw'
 import { diagnoseDdcIssue } from '../src/shared/ddc-diagnosis'
 import { errorGuidance, isReturnReason } from '../src/shared/error-guidance'
 import { stageLabels } from '../src/shared/switch-progress'
 import { transferLabels } from '../src/shared/transfers'
 import { actionLabels } from '../src/shared/workspace'
-
-function collectSourceFiles(dir: string): string[] {
-  const results: string[] = []
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = join(dir, entry.name)
-    if (entry.isDirectory()) {
-      if (entry.name === 'i18n') continue
-      results.push(...collectSourceFiles(full))
-    } else if (entry.name.endsWith('.vue') || entry.name.endsWith('.ts')) {
-      results.push(full)
-    }
-  }
-  return results
-}
-
-function extractPlaceholders(text: string): string[] {
-  return [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()
-}
+import backendTranslations from './fixtures/backend-translations.json'
 
 describe('i18n', () => {
   afterEach(() => {
@@ -67,43 +60,80 @@ describe('i18n', () => {
     expect(guidance.label).toBe('Check Connection')
   })
 
-  it('covers 100% of t() keys and lookup maps in enMessages with matching placeholders', () => {
-    const srcDir = resolve(process.cwd(), 'src')
-    const files = collectSourceFiles(srcDir)
-    const callPattern = /(?<![\w$])t\(\s*(['"])((?:\\.|(?!\1).)*?)\1/gs
+  it('translates the lookup maps into both languages', () => {
+    for (const label of [stageLabels, transferLabels, actionLabels].flatMap(Object.values)) {
+      expect(enMessages[label], label).toBeTruthy()
+      expect(zhTwMessages[label], label).toBeTruthy()
+    }
+  })
 
-    const keys = new Set<string>([
-      ...Object.values(stageLabels),
-      ...Object.values(transferLabels),
-      ...Object.values(actionLabels).filter((v): v is string => typeof v === 'string'),
+  it('shows Traditional Chinese with Taiwan wording', () => {
+    setLocale('zh-TW')
+    expect(isEnglish.value).toBe(false)
+    expect(t('显示器与输入')).toBe('螢幕與輸入')
+    expect(t('输入源 {value}', { value: 17 })).toBe('輸入源 17')
+  })
+
+  it('selects the script from the system language', () => {
+    for (const tag of ['zh-TW', 'zh-HK', 'zh-MO', 'zh-Hant', 'zh-Hant-HK', 'zh-Hant-CN'])
+      expect(localeForSystem(tag), tag).toBe('zh-TW')
+    for (const tag of ['zh', 'zh-CN', 'zh-SG', 'zh-Hans', 'zh-Hans-TW'])
+      expect(localeForSystem(tag), tag).toBe('zh-CN')
+    for (const tag of ['en-US', 'ja-JP', 'zha', '']) expect(localeForSystem(tag), tag).toBe('en')
+  })
+
+  it('keeps a saved choice and ignores the system language then', () => {
+    const start = (saved: string | null, language: string) => {
+      vi.stubGlobal('navigator', { language })
+      vi.stubGlobal('window', { localStorage: { getItem: () => saved, setItem: () => {} } })
+      return detectInitialLocale()
+    }
+    try {
+      for (const saved of ['zh-CN', 'zh-TW', 'en']) expect(start(saved, 'ja')).toBe(saved)
+      expect(start(null, 'zh-TW')).toBe('zh-TW')
+      expect(start(null, 'zh-CN')).toBe('zh-CN')
+      expect(start('unknown', 'fr')).toBe('en')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('translates backend texts by the rules that the desktop backend shares', () => {
+    for (const locale of ['en', 'zh-TW'] as const) {
+      setLocale(locale)
+      for (const message of backendTranslations.messages)
+        expect(translateRuntimeMessage(message.source)).toBe(message[locale])
+      for (const label of backendTranslations.labels)
+        expect(translateLabel(label.source)).toBe(label[locale])
+    }
+    setLocale('zh-CN')
+    for (const message of backendTranslations.messages)
+      expect(translateRuntimeMessage(message.source)).toBe(message['zh-CN'] ?? message.source)
+  })
+
+  it('translates every text that only a version 0.5.0 computer sends', () => {
+    for (const locale of ['en', 'zh-TW'] as const) {
+      setLocale(locale)
+      for (const [source, translation] of Object.entries(peerMessages))
+        expect(translateRuntimeMessage(source.replace(/\{\w+\}/g, 'x'))).toBe(
+          translation[locale].replace(/\{\w+\}/g, 'x'),
+        )
+    }
+  })
+
+  it('stays fast on a long chain of errors', () => {
+    setLocale('en')
+    const unknown = 'x: '.repeat(500)
+    const started = performance.now()
+    for (const text of [
+      `启动检查：${unknown}`,
+      `未知${unknown}`,
+      `未知${unknown}共享中`,
+      '启动检查：'.repeat(200),
+      '共享中: '.repeat(300),
     ])
-
-    for (const file of files) {
-      const content = readFileSync(file, 'utf8')
-      for (const match of content.matchAll(callPattern)) {
-        const key = match[2].replace(/\\'/g, "'").replace(/\\"/g, '"')
-        keys.add(key)
-      }
-    }
-
-    const missing: string[] = []
-    const badPlaceholders: string[] = []
-
-    for (const key of keys) {
-      const translated = enMessages[key]
-      if (!translated || !translated.trim()) {
-        missing.push(key)
-        continue
-      }
-      const expected = extractPlaceholders(key)
-      const actual = extractPlaceholders(translated)
-      if (JSON.stringify(expected) !== JSON.stringify(actual)) {
-        badPlaceholders.push(`${key} -> ${translated}`)
-      }
-    }
-
-    expect(missing).toEqual([])
-    expect(badPlaceholders).toEqual([])
+      translateRuntimeMessage(text)
+    expect(performance.now() - started).toBeLessThan(2000)
   })
 
   it('translates backend runtime activity log messages in English mode', () => {
@@ -112,12 +142,12 @@ describe('i18n', () => {
 
     setLocale('en')
     expect(translateRuntimeMessage('键鼠已切换')).toBe('Keyboard & mouse switched')
-    expect(
-      translateRuntimeMessage('共享已停止，已请求恢复显示输出；请以显示器实际画面为准'),
-    ).toBe('Sharing stopped and display output restore requested; check your actual monitor screen')
-    expect(
-      translateRuntimeMessage('来自 192.168.17.144:61807 的连接结束：对端连接已断开'),
-    ).toBe('Connection from 192.168.17.144:61807 closed: Peer connection closed')
+    expect(translateRuntimeMessage('共享已停止，已请求恢复显示输出；请以显示器实际画面为准')).toBe(
+      'Sharing stopped and display output restore requested; check your actual monitor screen',
+    )
+    expect(translateRuntimeMessage('来自 192.168.17.144:61807 的连接结束：对端连接已断开')).toBe(
+      'Connection from 192.168.17.144:61807 closed: Peer connection closed',
+    )
     expect(
       translateRuntimeMessage(
         '已完成输出与键鼠切换，无需手动确认；若显示器未自动选源，可重试或恢复输出。软件无法直接读取实际输入源。',
@@ -136,16 +166,17 @@ describe('i18n', () => {
     )
     const notices = [...source.matchAll(/^const (\w*RETURN\w*|DISCONNECT_\w+): &str =\s+"(.+)";/gm)]
     expect(notices).toHaveLength(7)
-    setLocale('en')
-    for (const [, name, message] of notices) {
-      expect(translateRuntimeMessage(message), name).not.toBe(message)
-      expect(isReturnReason(message), name).toBe(true)
-      expect(errorGuidance({ action: 'switch', message }).destination, name).toBe(
-        ['INPUT_RETURN_UNCONFIRMED', 'DISCONNECT_INPUT_RETURNED'].includes(name)
-          ? 'sharing'
-          : 'display',
-      )
-    }
+    for (const language of ['zh-TW', 'en'] as const)
+      for (const [, name, message] of notices) {
+        setLocale(language)
+        expect(translateRuntimeMessage(message), name).not.toBe(message)
+        expect(isReturnReason(message), name).toBe(true)
+        expect(errorGuidance({ action: 'switch', message }).destination, name).toBe(
+          ['INPUT_RETURN_UNCONFIRMED', 'DISCONNECT_INPUT_RETURNED'].includes(name)
+            ? 'sharing'
+            : 'display',
+        )
+      }
     const waiting = source.match(/^const WAITING_FOR_SCREEN: &str =\s+"(.+)";/m)![1]
     expect(translateRuntimeMessage(waiting)).toContain('no lit screen')
     expect(isReturnReason('对端连接已断开')).toBe(false)

@@ -1,4 +1,5 @@
 use crate::{
+    i18n::tr,
     model::Config,
     runtime::{Runtime, Snapshot},
 };
@@ -300,7 +301,7 @@ async fn dispatch(app: &tauri::AppHandle, runtime: &Arc<Runtime>, action: Action
             let file = tauri::async_runtime::spawn_blocking(move || {
                 app.dialog()
                     .file()
-                    .set_title("选择 Deskflow 1.27.0 deskflow-core（高级选项）")
+                    .set_title(tr("选择 Deskflow 1.27.0 deskflow-core（高级选项）"))
                     .blocking_pick_file()
             })
             .await?;
@@ -378,13 +379,52 @@ async fn set_locale(
     runtime: tauri::State<'_, Arc<Runtime>>,
     locale: String,
 ) -> Result<(), String> {
-    crate::i18n::set_locale(&locale);
+    let changed = crate::i18n::set_locale(&locale);
+    // Only the next start depends on the file, so the choice still applies now.
+    if let Err(error) = crate::i18n::remember(&runtime.data_directory().await) {
+        runtime
+            .log("error", &format!("无法保存界面语言：{error:#}"))
+            .await;
+    }
     let snap = runtime.snapshot().await;
     if let Some(controls) = app.try_state::<TrayControls>() {
         controls.sync(&snap);
     }
+    if changed {
+        file_send::refresh_locale(&app);
+        display_source::refresh_locale(&app);
+    }
     sync_tray_tooltip(&app, &snap);
     clipboard_notice::refresh_locale(&app, &runtime);
+    #[cfg(target_os = "macos")]
+    if let Some(controls) = app.try_state::<TrayControls>().filter(|_| changed) {
+        install_app_menu(&app, &controls).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+/// The menu bar of the app itself, built again when the language changes.
+#[cfg(target_os = "macos")]
+fn install_app_menu(app: &tauri::AppHandle, controls: &TrayControls) -> tauri::Result<()> {
+    use tauri::menu::Submenu;
+    let main = Submenu::with_items(app, "Deskflow DDC", true, &[&controls.show, &controls.quit])?;
+    // WKWebView routes editing key equivalents through Cocoa's responder chain.
+    // Use native items rather than global shortcuts so they operate only on the
+    // focused editable control.
+    let edit = Submenu::with_items(
+        app,
+        tr("编辑"),
+        true,
+        &[
+            &PredefinedMenuItem::undo(app, Some(&tr("撤销")))?,
+            &PredefinedMenuItem::redo(app, Some(&tr("重做")))?,
+            &PredefinedMenuItem::separator(app)?,
+            &PredefinedMenuItem::cut(app, Some(&tr("剪切")))?,
+            &PredefinedMenuItem::copy(app, Some(&tr("复制")))?,
+            &PredefinedMenuItem::paste(app, Some(&tr("粘贴")))?,
+            &PredefinedMenuItem::select_all(app, Some(&tr("全选")))?,
+        ],
+    )?;
+    app.set_menu(Menu::with_items(app, &[&main, &edit])?)?;
     Ok(())
 }
 fn show(app: &tauri::AppHandle) {
@@ -399,25 +439,24 @@ fn show(app: &tauri::AppHandle) {
     }
 }
 fn sync_tray_tooltip(app: &tauri::AppHandle, snapshot: &Snapshot) {
-    use crate::i18n::pick;
     if let Some(tray) = app.tray_by_id("main-tray") {
         let status = if snapshot.local_output_recovery_pending {
-            pick("本机显示输出待恢复", "Local display recovery pending")
+            tr("本机显示输出待恢复")
         } else if snapshot.needs_signal_source_confirmation() {
-            pick("请确认当前画面", "Confirm active display")
+            tr("请确认当前画面")
         } else if snapshot.engine == "ready" {
-            pick("共享中", "Sharing")
+            tr("共享中")
         } else if snapshot.running {
-            pick("等待连接", "Waiting for peer")
+            tr("等待连接")
         } else if snapshot.last_error.is_some() {
-            pick("需要处理", "Attention needed")
+            tr("需要处理")
         } else {
-            pick("已停止", "Stopped")
+            tr("已停止")
         };
         let suffix = app
             .try_state::<Arc<Runtime>>()
             .and_then(|rt| clipboard_notice::tooltip_suffix(&rt))
-            .or_else(|| file_send::tooltip_suffix(app).map(str::to_owned))
+            .or_else(|| file_send::tooltip_suffix(app))
             .map(|s| format!(" · {s}"))
             .unwrap_or_default();
         let lock = if snapshot.edges_locked() {
@@ -449,28 +488,23 @@ impl TrayControls {
         let _ = self.cancel_clipboard_sync.set_enabled(syncing);
     }
     fn sync(&self, state: &Snapshot) {
-        use crate::i18n::pick;
         let idle = !self.busy.load(Ordering::Acquire);
-        let _ = self.show.set_text(pick("打开主界面", "Open Deskflow DDC"));
+        let _ = self.show.set_text(tr("打开主界面"));
         if let Some(item) = &self.send_files {
-            let _ = item.set_text(pick("发送文件…", "Send Files…"));
+            let _ = item.set_text(tr("发送文件…"));
         }
-        let _ = self
-            .confirm_source
-            .set_text(pick("确认当前画面…", "Confirm Active Display…"));
+        let _ = self.confirm_source.set_text(tr("确认当前画面…"));
         let _ = self
             .cancel_clipboard_sync
-            .set_text(pick("取消剪贴板文件同步", "Cancel Clipboard File Sync"));
-        let _ = self
-            .lock
-            .set_text(pick("锁定 Windows 接收端", "Lock Windows Receiver"));
+            .set_text(tr("取消剪贴板文件同步"));
+        let _ = self.lock.set_text(tr("锁定 Windows 接收端"));
         let _ = self.edge_lock.set_text(edge_lock::label());
         let _ = self.edge_lock.set_checked(state.edges_locked());
         let _ = self.edge_lock.set_enabled(state.controls_edge_lock());
         if let Some(item) = &self.game_mode {
             game_mode::sync(item, state);
         }
-        let _ = self.quit.set_text(pick("退出", "Quit"));
+        let _ = self.quit.set_text(tr("退出"));
         let _ = self
             .confirm_source
             .set_enabled(idle && state.can_confirm_signal_source());
@@ -485,19 +519,19 @@ impl TrayControls {
         // The display can come home while only the input connection is gone.
         let can_return = can_switch || switchable && state.config.role == "host" && !signal;
         let _ = self.stop.set_text(if display_only {
-            pick("停用显示器切换", "Disable Display Switching")
+            tr("停用显示器切换")
         } else {
-            pick("停止共享", "Stop Sharing")
+            tr("停止共享")
         });
         let _ = self.local.set_text(if display_only {
-            pick("切换到本机输入", "Switch to Local Input")
+            tr("切换到本机输入")
         } else {
-            pick("切换到本机", "Switch to This Computer")
+            tr("切换到本机")
         });
         let _ = self.peer.set_text(if display_only {
-            pick("切换到另一输入", "Switch to Other Input")
+            tr("切换到另一输入")
         } else {
-            pick("切换到另一台", "Switch to Other Computer")
+            tr("切换到另一台")
         });
         let _ = self.local.set_enabled(can_return);
         let _ = self.peer.set_enabled(can_switch);
@@ -510,9 +544,9 @@ impl TrayControls {
             .restore_local_output
             .set_enabled(idle && state.local_output_recovery_pending && !state.emergency_stopping);
         let _ = self.restore_local_output.set_text(if state.running {
-            pick("停止共享并恢复本机输出", "Stop Sharing & Restore Display")
+            tr("停止共享并恢复本机输出")
         } else {
-            pick("恢复本机显示输出", "Restore Local Display Output")
+            tr("恢复本机显示输出")
         });
         let _ = self.lock.set_enabled(
             idle && state.running
@@ -732,6 +766,7 @@ pub fn run() {
             } else {
                 app.path().resource_dir()?.join("resources")
             };
+            crate::i18n::initialize(&app.path().app_data_dir()?);
             let runtime = match tauri::async_runtime::block_on(Runtime::new(app.path().app_data_dir()?, resource)) {
                 Ok(runtime) => runtime,
                 Err(error) => {
@@ -741,8 +776,8 @@ pub fn run() {
                     // alive until acknowledgement, then exit without cleanup.
                     eprintln!("Deskflow DDC 启动失败：{error:#}");
                     let handle = app.handle().clone();
-                    app.dialog().message(format!("无法初始化应用配置或系统凭据：{error:#}\n请保留现有配置，并检查系统密钥环是否已解锁。"))
-                        .title("Deskflow DDC 启动失败")
+                    app.dialog().message(tr(&format!("无法初始化应用配置或系统凭据：{error:#}\n请保留现有配置，并检查系统密钥环是否已解锁。")))
+                        .title(tr("Deskflow DDC 启动失败"))
                         .kind(tauri_plugin_dialog::MessageDialogKind::Error)
                         .show(move |_| handle.exit(1));
                     return Ok(());
@@ -765,29 +800,29 @@ pub fn run() {
             app.manage(file_send::Panel::new(&tauri::async_runtime::block_on(runtime.snapshot())));
             #[cfg(target_os = "macos")]
             install_dock_quit(app.handle())?;
-            let show_item = MenuItem::with_id(app, "show", "打开主界面", true, None::<&str>)?;
-            let quit_item = MenuItem::with_id(app, "quit", "退出", true, Some("CmdOrCtrl+Q"))?;
+            let show_item = MenuItem::with_id(app, "show", tr("打开主界面"), true, None::<&str>)?;
+            let quit_item = MenuItem::with_id(app, "quit", tr("退出"), true, Some("CmdOrCtrl+Q"))?;
             #[cfg(any(target_os = "macos", windows))]
-            let send_files_item = Some(MenuItem::with_id(app, "send-files", "发送文件…", true, None::<&str>)?);
+            let send_files_item = Some(MenuItem::with_id(app, "send-files", tr("发送文件…"), true, None::<&str>)?);
             #[cfg(not(any(target_os = "macos", windows)))]
             let send_files_item: Option<MenuItem<tauri::Wry>> = None;
             let controls = TrayControls {
                 show: show_item.clone(),
                 send_files: send_files_item.clone(),
-                confirm_source: MenuItem::with_id(app, "confirm-source", "确认当前画面…", false, None::<&str>)?,
+                confirm_source: MenuItem::with_id(app, "confirm-source", tr("确认当前画面…"), false, None::<&str>)?,
                 cancel_clipboard_sync: MenuItem::with_id(
                     app,
                     "cancel-clipboard-sync",
-                    "取消剪贴板文件同步",
+                    tr("取消剪贴板文件同步"),
                     false,
                     None::<&str>,
                 )?,
-                local: MenuItem::with_id(app, "switch-local", "切换到本机", false, None::<&str>)?,
-                peer: MenuItem::with_id(app, "switch-peer", "切换到另一台", false, None::<&str>)?,
-                stop: MenuItem::with_id(app, "stop", "停止共享", false, None::<&str>)?,
-                restore_local_output: MenuItem::with_id(app, "restore-local-output", "恢复本机显示输出", false, None::<&str>)?,
-                lock: MenuItem::with_id(app, "lock-peer", "锁定 Windows 接收端", false, None::<&str>)?,
-                edge_lock: CheckMenuItem::with_id(app, "edge-lock", "边界锁定", false, false, None::<&str>)?,
+                local: MenuItem::with_id(app, "switch-local", tr("切换到本机"), false, None::<&str>)?,
+                peer: MenuItem::with_id(app, "switch-peer", tr("切换到另一台"), false, None::<&str>)?,
+                stop: MenuItem::with_id(app, "stop", tr("停止共享"), false, None::<&str>)?,
+                restore_local_output: MenuItem::with_id(app, "restore-local-output", tr("恢复本机显示输出"), false, None::<&str>)?,
+                lock: MenuItem::with_id(app, "lock-peer", tr("锁定 Windows 接收端"), false, None::<&str>)?,
+                edge_lock: CheckMenuItem::with_id(app, "edge-lock", tr("边界锁定"), false, false, None::<&str>)?,
                 game_mode: game_mode::item(app)?,
                 quit: quit_item.clone(),
                 busy: Arc::new(AtomicBool::new(false)),
@@ -816,33 +851,7 @@ pub fn run() {
                 menu.insert(send_files_item, 1)?;
             }
             #[cfg(target_os = "macos")]
-            {
-                use tauri::menu::Submenu;
-                let submenu = Submenu::with_items(
-                    app,
-                    "Deskflow DDC",
-                    true,
-                    &[&show_item, &quit_item],
-                )?;
-                // WKWebView routes editing key equivalents through Cocoa's
-                // responder chain. Use native items rather than global shortcuts
-                // so they operate only on the focused editable control.
-                let edit = Submenu::with_items(
-                    app,
-                    "编辑",
-                    true,
-                    &[
-                        &PredefinedMenuItem::undo(app, Some("撤销"))?,
-                        &PredefinedMenuItem::redo(app, Some("重做"))?,
-                        &PredefinedMenuItem::separator(app)?,
-                        &PredefinedMenuItem::cut(app, Some("剪切"))?,
-                        &PredefinedMenuItem::copy(app, Some("复制"))?,
-                        &PredefinedMenuItem::paste(app, Some("粘贴"))?,
-                        &PredefinedMenuItem::select_all(app, Some("全选"))?,
-                    ],
-                )?;
-                app.set_menu(Menu::with_items(app, &[&submenu, &edit])?)?;
-            }
+            install_app_menu(app.handle(), &controls)?;
             #[cfg(target_os = "macos")]
             let icon = tauri::image::Image::from_bytes(include_bytes!(
                 "../../resources/icons/trayTemplate@2x.png"

@@ -17,7 +17,7 @@ export function AboutPage() {
       await followProjectLink(event.nativeEvent, link)
     } catch {
       setFailedLink(link)
-      setLinkError(t('暂时无法打开浏览器，请复制下方链接后访问。'))
+      setLinkError('暂时无法打开浏览器，请复制下方链接后访问。')
     }
   }
 
@@ -82,7 +82,7 @@ export function AboutPage() {
         <Card className="p-4 text-[12px] space-y-1" role="alert">
           <p className="flex items-center gap-2 font-medium text-foreground">
             <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" />
-            <span>{linkError}</span>
+            <span>{t(linkError)}</span>
           </p>
           <span className="copyable-text font-mono text-muted-foreground">
             {projectLinks[failedLink]}

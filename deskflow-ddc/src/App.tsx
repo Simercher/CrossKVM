@@ -26,6 +26,7 @@ import { RuntimeError } from './components/RuntimeError'
 import { useBridge } from './hooks/useBridge'
 import { useTransfers } from './hooks/useTransfers'
 import { t, useLocale } from './i18n'
+import { translateRuntimeMessage } from './i18n/runtime-messages'
 import { cn } from './lib/utils'
 
 type Page = 'dashboard' | 'display' | 'pairing' | 'files' | 'settings' | 'about'
@@ -564,7 +565,9 @@ export function App() {
           ) : (
             <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
           )}
-          <span className={cn('min-w-0 flex-1', noticeError && 'copyable-text')}>{notice}</span>
+          <span className={cn('min-w-0 flex-1', noticeError && 'copyable-text')}>
+            {translateRuntimeMessage(notice)}
+          </span>
           <button
             type="button"
             aria-label={t('关闭提示')}

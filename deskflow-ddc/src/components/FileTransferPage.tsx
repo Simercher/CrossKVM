@@ -12,6 +12,7 @@ import {
   type FileTransferNetwork,
 } from '../shared/transfers'
 import { t } from '../i18n'
+import { translateLabel, translateRuntimeMessage } from '../i18n/runtime-messages'
 import { cn } from '../lib/utils'
 
 function formatDestinationPath(path: string): string {
@@ -64,7 +65,9 @@ function TransferTaskRow({
             {job.status === 'complete' && (
               <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
             )}
-            <span className="truncate text-[14px] font-medium text-foreground">{job.label}</span>
+            <span className="truncate text-[14px] font-medium text-foreground">
+              {translateLabel(job.label)}
+            </span>
             <Badge>{formatBytes(job.totalBytes)}</Badge>
             <Badge variant="outline">{t(transferLabels[job.status])}</Badge>
           </div>
@@ -124,7 +127,7 @@ function TransferTaskRow({
       )}
       {job.error && (
         <p className="copyable-text text-[12px] text-red-500" role="status">
-          {job.error}
+          {translateRuntimeMessage(job.error)}
         </p>
       )}
 
@@ -293,7 +296,7 @@ export function FileTransferPage({
 
       {(error || dropError) && (
         <Card className="copyable-text border-red-500/30 bg-red-500/5 px-4 py-3 text-[12px] text-red-500" role="alert">
-          {error || dropError}
+          {translateRuntimeMessage(error || dropError)}
         </Card>
       )}
 
@@ -304,7 +307,7 @@ export function FileTransferPage({
           role="alert"
         >
           <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" />
-          <span>{w}</span>
+          <span>{translateRuntimeMessage(w)}</span>
         </Card>
       ))}
 

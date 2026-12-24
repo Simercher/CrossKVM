@@ -7,6 +7,7 @@ import { canStartSharing, formatShortPin } from '../shared/pairing'
 import { platformLabel } from '../shared/workspace'
 import type { Action, Config, DiscoveredDevice, Snapshot } from '../shared/types'
 import { t } from '../i18n'
+import { translateRuntimeMessage } from '../i18n/runtime-messages'
 import { cn } from '../lib/utils'
 
 export interface PairingPageProps {
@@ -348,7 +349,7 @@ export function PairingPage({ state, busy, connect, onAction }: PairingPageProps
                   >
                     <div className="min-w-0">
                       <div className="truncate text-[13px] font-semibold text-foreground">
-                        {device.name}
+                        {translateRuntimeMessage(device.name)}
                       </div>
                       <div className="copyable-text truncate font-mono text-[12px] text-muted-foreground">
                         {device.hostname} · {device.addresses.join(' / ')}

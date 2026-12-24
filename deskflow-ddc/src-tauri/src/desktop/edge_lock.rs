@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::{
-    i18n::pick,
+    i18n::tr,
     runtime::{EdgeLockNotice, HotkeySource},
 };
 
@@ -18,15 +18,15 @@ pub(super) fn notice_showing() -> bool {
     NOTICE_SHOWING.load(Ordering::Acquire)
 }
 
-pub(super) fn label() -> &'static str {
-    pick("边界锁定", "Edge Lock")
+pub(super) fn label() -> String {
+    tr("边界锁定")
 }
 
-pub(super) fn state_label(locked: bool) -> &'static str {
+pub(super) fn state_label(locked: bool) -> String {
     if locked {
-        pick("边界已锁定", "Edges locked")
+        tr("边界已锁定")
     } else {
-        pick("边界已解锁", "Edges unlocked")
+        tr("边界已解锁")
     }
 }
 
@@ -104,7 +104,7 @@ async fn show_changes(
                 }
                 let notice = *notices.borrow_and_update();
                 NOTICE_SHOWING.store(true, Ordering::Release);
-                tray.show_text(match notice.game_mode {
+                tray.show_text(&match notice.game_mode {
                     Some(on) => game_mode::state_label(on),
                     None => state_label(notice.locked),
                 });

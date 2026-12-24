@@ -254,7 +254,7 @@ export function SettingsPage({
       : []),
     ...state.cursorDisplays.map((d) => ({
       value: d.id,
-      label: `${d.name} · ${d.bounds.width} × ${d.bounds.height}`,
+      label: `${translateRuntimeMessage(d.name)} · ${d.bounds.width} × ${d.bounds.height}`,
     })),
   ]
 
@@ -309,6 +309,7 @@ export function SettingsPage({
               onValueChange={(v) => setLocale(v as Locale)}
               options={[
                 { value: 'zh-CN', label: '简体中文' },
+                { value: 'zh-TW', label: '繁體中文' },
                 { value: 'en', label: 'English' },
               ]}
             />
@@ -931,7 +932,7 @@ export function SettingsPage({
               {t('部分记录暂存在内存中，请立即导出；退出后内存记录不会保留。')}
             </p>
             <p className="copyable-text font-mono text-amber-600 dark:text-amber-400">
-              {state.diagnostics.error}
+              {translateRuntimeMessage(state.diagnostics.error)}
             </p>
           </Card>
         )}
