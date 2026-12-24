@@ -1,49 +1,50 @@
-# Monitor Compatibility List / 显示器切源兼容性清单
+# 螢幕訊號來源切換相容性清單
 
-> 整理社区实测过的显示器切源协议、输入源数值与避坑指南。  
-> Community-verified monitor input switching protocols, VCP codes, and troubleshooting notes.
->
-> **Submit your monitor / 提交你的显示器**：[Open a Monitor Compatibility Issue](https://github.com/Fantasy1316/deskflow-ddc/issues/new?template=monitor-compatibility.yml)
+整理社群實測過的螢幕切換協定、輸入源數值與避坑指南。
+
+> **回報你的螢幕**：[到原專案 Fantasy1316/deskflow-ddc 填寫螢幕相容性回報](https://github.com/Fantasy1316/deskflow-ddc/issues/new?template=monitor-compatibility.yml)
 
 ---
 
-## 1. Brand Quick-Reference / 品牌通用规律速查
+## 1. 各品牌通用規律速查
 
-| Brand / 品牌 | Recommended Protocol / 优先协议 | Required OSD Settings / 必调 OSD 选项 | Known Caveats / 常见注意点 |
+| 品牌 | 優先協定 | 必調的 OSD 選項 | 常見注意事項 |
 | :--- | :--- | :--- | :--- |
-| **Dell / 戴尔** | Standard `VCP 0x60` | Enable `DDC/CI`; disable `Auto-Select` when using DDC | USB-C often maps to `27 (0x1B)` or `15 (0x0F)`. Quit Dell Display Manager while testing. |
-| **LG** | Standard `VCP 0x60` or `input-alt (0xF4)` on macOS | Enable `DDC/CI`; disable `Deep Sleep` / `Smart Energy Saving` | Many UltraGear / UltraFine / 27UP/32UN models use `input-alt` (`144/145/208/209/210`) on Mac and standard `0x60` on Windows. Quit LG OnScreen Control while testing. |
-| **Samsung / 三星** | Standard `VCP 0x60`, fallback to `Signal` / `Hybrid` | Enable `DDC/CI`; turn off `Auto Source Switch+` for pure DDC (turn ON for Signal/Hybrid) | Some Odyssey / Smart Monitor models ignore DDC when inactive or do not expose `0x60` in firmware — use **Hybrid** or **Signal** mode. |
-| **BenQ / 明基** | Standard `VCP 0x60` | Enable `DDC/CI`; disable `Auto Power Off` | USB-C / DP generally works reliably via direct cables. |
-| **ASUS / 华硕 & MSI / 微星** | Standard `VCP 0x60` | Enable `DDC/CI`; disable `Deep Sleep` | Some gaming monitors stop accepting DDC from the inactive port — test both directions or use **Hybrid** mode. |
-| **AOC / Philips / 飞利浦** | Standard `VCP 0x60` | Enable `DDC/CI` | Generally follows standard MCCS codes (`15/16/17/18/27`). |
-| **Apple Studio Display / Pro Display XDR** | ❌ Not supported for input switching | N/A | Single Thunderbolt video input only (no multi-input switcher). Deskflow DDC can still share keyboard, mouse, clipboard, and files across two computers, but cannot switch display inputs on a single-input monitor. |
+| **Dell（戴爾）** | 標準 `VCP 0x60` | 開啟 `DDC/CI`；使用 DDC 時關閉 `Auto-Select` | USB-C 常對應到 `27 (0x1B)` 或 `15 (0x0F)`。測試時先結束 Dell Display Manager。 |
+| **LG** | 標準 `VCP 0x60`，macOS 上可能要用 `input-alt (0xF4)` | 開啟 `DDC/CI`；關閉 `Deep Sleep`／`Smart Energy Saving` | 許多 UltraGear、UltraFine、27UP、32UN 型號在 Mac 上要用 `input-alt`（`144/145/208/209/210`），在 Windows 上用標準的 `0x60`。測試時先結束 LG OnScreen Control。 |
+| **Samsung（三星）** | 標準 `VCP 0x60`，不行時改用 Signal Switch 或混合使用 | 開啟 `DDC/CI`；純 DDC 時關閉 `Auto Source Switch+`（Signal Switch 或混合使用時要開啟） | 部分 Odyssey、Smart Monitor 型號在未顯示的輸入端不理會 DDC，或韌體沒有開放 `0x60`，請改用**混合使用**或 **Signal Switch**。 |
+| **BenQ（明基）** | 標準 `VCP 0x60` | 開啟 `DDC/CI`；關閉 `Auto Power Off` | 用 USB-C 或 DP 線直接連接通常沒有問題。 |
+| **ASUS（華碩）與 MSI（微星）** | 標準 `VCP 0x60` | 開啟 `DDC/CI`；關閉 `Deep Sleep` | 部分電競螢幕會拒絕未顯示的輸入端送來的 DDC 指令，兩個方向都要測試，必要時改用**混合使用**。 |
+| **AOC／Philips（飛利浦）** | 標準 `VCP 0x60` | 開啟 `DDC/CI` | 大多遵循標準 MCCS 代碼（`15/16/17/18/27`）。 |
+| **Apple Studio Display／Pro Display XDR** | ❌ 不支援切換輸入 | 無 | 只有一個 Thunderbolt 影像輸入。仍可在兩台電腦之間共用鍵盤、滑鼠、剪貼簿與檔案，但無法切換螢幕訊號來源。 |
 
-### Cable & Port Tips / 线缆与接口避坑
-- **Apple Silicon Mac (M1/M2/M3/M4)**：优先使用 **USB-C / Thunderbolt 转 DisplayPort 直连线**；部分机型内置 HDMI 口或扩展坞会屏蔽 DDC 通道。若单端无法 DDC，可启用 **混合切屏**（Mac 端选「自动选源」，Windows 端选「DDC」）。
-- **Windows**：避开无源转接头、廉价扩展坞和物理 KVM；测试前临时退出 Monitorian、Twinkle Tray、ClickMonitorDDC 及显示器官方控制软件。
-- **Linux (Ubuntu)**：需安装 `ddcutil`、加载 `i2c-dev` 内核模块并将当前用户加入 `i2c` 组后重新登录。
+### 線材與連接埠
+
+- **Apple Silicon Mac（M1／M2／M3／M4）**：優先使用 **USB-C／Thunderbolt 轉 DisplayPort 直連線**。部分機型的內建 HDMI 埠或擴充座會擋掉 DDC 通道。如果只有一端無法使用 DDC，可以用**混合使用**（Mac 端選 Signal Switch，Windows 端選 DDC）。
+- **Windows**：避免使用被動轉接頭、廉價擴充座和實體 KVM。測試前先結束 Monitorian、Twinkle Tray、ClickMonitorDDC 與螢幕原廠的控制軟體。
+- **Linux（Ubuntu）**：安裝 `ddcutil`、載入 `i2c-dev` 核心模組，把目前使用者加入 `i2c` 群組後重新登入。
 
 ---
 
-## 2. Verified Monitors / 社区实测型号清单
+## 2. 實測過的螢幕
 
-> 状态说明 / Legend：
-> - `✅ Bidirectional`：两端 DDC 双向切换正常
-> - `⚠️ Hybrid / Signal`：需使用「混合切屏（一端 DDC + 一端信号切屏）」或「双端信号切屏」
-> - `❌ Unsupported`：硬件单输入或固件完全不支持切源
+狀態說明：
 
-| Monitor Model / 型号 | OS Setup / 系统组合 | Ports & Cables / 接口与线缆 | Method & Protocol / 方式与协议 | Verified Codes / 实测数值 | Status / 状态 | Notes / 备注 |
+- `✅ 雙向`：兩端都能用 DDC 切換
+- `⚠️ 混合／Signal`：要用混合使用（一端 DDC、一端 Signal Switch）或兩端都用 Signal Switch
+- `❌ 不支援`：螢幕只有單一輸入，或韌體完全不支援切換
+
+| 螢幕型號 | 系統組合 | 連接埠與線材 | 切換方式與協定 | 實測數值 | 狀態 | 備註 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| *Waiting for community reports — click the link at the top to submit yours!* | — | — | — | — | — | 使用应用内「开始检测」即可直接读取本机 Capabilities 与当前输入值 |
+| *尚無社群回報，歡迎用上方連結提交* | — | — | — | — | — | 在 App 內按「開始偵測」可以讀取螢幕回報的能力與目前輸入值 |
 
 ---
 
-## 3. Common VCP Input Codes / 常见输入源编码对照
+## 3. 常見 VCP 輸入源代碼
 
-### Standard `VCP 0x60` / 标准输入控制
+### 標準 `VCP 0x60`
 
-| Port / 接口 | Decimal / 十进制 | Hex / 十六进制 |
+| 連接埠 | 十進位 | 十六進位 |
 | :--- | :---: | :---: |
 | VGA 1 | `1` | `0x01` |
 | DVI 1 | `3` | `0x03` |
@@ -52,16 +53,16 @@
 | DisplayPort 2 | `16` | `0x10` |
 | HDMI 1 | `17` | `0x11` |
 | HDMI 2 | `18` | `0x12` |
-| USB-C (common) | `27` | `0x1B` |
+| USB-C（常見值） | `27` | `0x1B` |
 
-### Compatible `input-alt (VCP 0xF4)` / 兼容输入控制（部分 LG，macOS）
+### `input-alt (VCP 0xF4)`（部分 LG 螢幕，macOS）
 
-| Port / 接口 | Decimal / 十进制 | Hex / 十六进制 |
+| 連接埠 | 十進位 | 十六進位 |
 | :--- | :---: | :---: |
 | HDMI 1 | `144` | `0x90` |
 | HDMI 2 | `145` | `0x91` |
 | DisplayPort 1 | `208` | `0xD0` |
 | DisplayPort 2 | `209` | `0xD1` |
-| USB-C / DisplayPort 3 | `210` | `0xD2` |
+| USB-C／DisplayPort 3 | `210` | `0xD2` |
 
-> **Tip**：在 Deskflow DDC 的 **「显示器与输入 → 输入控制方式」** 点击 **「开始检测」**，Windows 和 Linux 会自动探测显示器固件上报的 `vcp(60(...))` 枚举值，无需手动猜数。
+> **提示**：在 App 的 **「畫面切換 → 輸入控制方式」** 按 **「開始偵測」**，Windows 和 Linux 會自動讀取螢幕韌體回報的 `vcp(60(...))` 數值，不需要自己猜。
