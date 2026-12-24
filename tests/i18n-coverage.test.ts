@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import catalog from '../src/i18n/backend-messages.json'
@@ -11,7 +10,9 @@ import {
   nativeEnglishErrors,
   nativeStrings,
   placeholders,
+  projectPath,
   projectRoot,
+  readSource,
   rustStrings,
   skeleton,
   sourceFiles,
@@ -155,7 +156,7 @@ describe('source texts', () => {
   // Needs a running app to check directly: what depends on the language is refreshed on a change,
   // and the language is known before the first text is shown.
   it('applies a language change to every part of the desktop layer', () => {
-    const desktop = readFileSync(join(projectRoot, 'src-tauri/src/desktop.rs'), 'utf8')
+    const desktop = readSource(join(projectRoot, 'src-tauri/src/desktop.rs'))
     const command = desktop.match(/\nasync fn set_locale\([\s\S]*?\n\}/)![0]
     for (const call of [
       'i18n::set_locale(',
@@ -172,7 +173,7 @@ describe('source texts', () => {
     const initialize = desktop.indexOf('i18n::initialize(')
     expect(initialize).toBeGreaterThan(0)
     expect(initialize).toBeLessThan(desktop.indexOf('Runtime::new('))
-    const panel = readFileSync(join(projectRoot, 'src-tauri/src/desktop/file_send.rs'), 'utf8')
+    const panel = readSource(join(projectRoot, 'src-tauri/src/desktop/file_send.rs'))
     expect(panel).toMatch(/emit_to\(LABEL, "locale-changed", crate::i18n::current\(\)\.name\(\)\)/)
   })
 
@@ -182,11 +183,11 @@ describe('source texts', () => {
   })
 
   it('gives macOS the network permission text in every language', () => {
-    const config = JSON.parse(readFileSync(join(projectRoot, 'src-tauri/tauri.conf.json'), 'utf8'))
+    const config = JSON.parse(readSource(join(projectRoot, 'src-tauri/tauri.conf.json')))
     const files: Record<string, string> = config.bundle.macOS.files
     for (const language of ['en', 'zh-Hans', 'zh-Hant']) {
       const file = files[`Resources/${language}.lproj/InfoPlist.strings`]
-      const text = readFileSync(join(projectRoot, 'src-tauri', file), 'utf8')
+      const text = readSource(join(projectRoot, 'src-tauri', file))
       expect(text).toContain('"NSLocalNetworkUsageDescription" = ')
       expect(HAN.test(text)).toBe(language !== 'en')
     }
@@ -194,8 +195,8 @@ describe('source texts', () => {
 
   it('does not decide texts by comparing with one language', () => {
     const offenders = sourceFiles('src', /\.tsx$/).filter((file) =>
-      /isEnglish|locale\.value ===|currentLocale === 'en'/.test(readFileSync(file, 'utf8')),
+      /isEnglish|locale\.value ===|currentLocale === 'en'/.test(readSource(file)),
     )
-    expect(offenders.map((file) => file.replace(join(projectRoot, '/'), ''))).toEqual([])
+    expect(offenders.map(projectPath)).toEqual([])
   })
 })

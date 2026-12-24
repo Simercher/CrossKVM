@@ -8,6 +8,12 @@ export const HAN = /\p{Script=Han}/u
 /** Text of a Chinese screen: Han characters or their full-width punctuation. */
 const CHINESE_TEXT = /[\p{Script=Han}\u3000-\u303f\uff00-\uffef]/u
 
+/** Path below the project root with `/` on every platform. */
+export const projectPath = (file: string) => relative(projectRoot, file).replaceAll('\\', '/')
+
+/** File content with LF line ends, whichever ones the checkout wrote. */
+export const readSource = (file: string) => readFileSync(file, 'utf8').replace(/\r\n/g, '\n')
+
 export interface SourceString {
   file: string
   line: number
@@ -57,7 +63,7 @@ function collect(file: string, source: string, normalize: (text: string) => stri
     .map(({ at, text }): SourceString => {
       const before = source.slice(0, at)
       return {
-        file: relative(projectRoot, file),
+        file: projectPath(file),
         line: lineOf(source, at),
         text: normalize(text),
         before: before.slice(before.lastIndexOf(';') + 1),
@@ -71,12 +77,10 @@ const TEST_MODULE =
 /** Chinese string literals of the Rust backend, without its tests. */
 export function rustStrings(directory = 'src-tauri/src'): SourceString[] {
   return sourceFiles(directory, /\.rs$/)
-    .filter((file) => !/tests?(\.rs$|\/)/.test(relative(projectRoot, file)))
+    .filter((file) => !/tests?(\.rs$|\/)/.test(projectPath(file)))
     .flatMap((file) => {
       // Blank test modules but keep their newlines, so line numbers stay right.
-      const source = readFileSync(file, 'utf8').replace(TEST_MODULE, (block) =>
-        block.replace(/[^\n]/g, ''),
-      )
+      const source = readSource(file).replace(TEST_MODULE, (block) => block.replace(/[^\n]/g, ''))
       return collect(file, source, (text) => text)
     })
 }
@@ -84,9 +88,9 @@ export function rustStrings(directory = 'src-tauri/src'): SourceString[] {
 /** Chinese string literals of the native helpers (Swift, Objective-C, C, PowerShell). */
 export function nativeStrings(): SourceString[] {
   return sourceFiles('native', /\.(swift|m|h|c|ps1)$/)
-    .filter((file) => !relative(projectRoot, file).startsWith('native/tests/'))
+    .filter((file) => !projectPath(file).startsWith('native/tests/'))
     .flatMap((file) => {
-      const source = readFileSync(file, 'utf8')
+      const source = readSource(file)
       if (file.endsWith('.ps1')) {
         const code = source.replace(/^\s*#.*$/gm, '').replace(/'([^'\n]*)'/g, '"$1"')
         return collect(file, code, (text) => text.replace(/\$\(?[\w.]+\)?/g, '{}'))
@@ -104,15 +108,15 @@ export interface FrontendString extends SourceString {
 /** Chinese text in the React sources: literals, templates and raw JSX text. */
 export function frontendStrings(): FrontendString[] {
   return sourceFiles('src', /\.tsx?$/)
-    .filter((file) => !relative(projectRoot, file).startsWith('src/i18n/'))
+    .filter((file) => !projectPath(file).startsWith('src/i18n/'))
     .flatMap((file) => {
-      const source = readFileSync(file, 'utf8')
+      const source = readSource(file)
       const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
       const found: FrontendString[] = []
       const add = (node: ts.Node, kind: FrontendString['kind'], text: string) => {
         if (!CHINESE_TEXT.test(text)) return
         found.push({
-          file: relative(projectRoot, file),
+          file: projectPath(file),
           line: lineOf(source, node.getStart()),
           text,
           before: node.parent.getText(),
@@ -136,7 +140,7 @@ export function frontendStrings(): FrontendString[] {
 
 /** English error texts that the native helpers of this project write. */
 export function nativeEnglishErrors(): string[] {
-  const read = (file: string) => readFileSync(join(projectRoot, 'native', file), 'utf8')
+  const read = (file: string) => readSource(join(projectRoot, 'native', file))
   const script = read('windows/monitor.ps1')
   const monitor = [...script.matchAll(/throw new \w+\((?:error,)?"(.*?)\);/g)].map(
     ([, expression]) => expression.replace(/"\+[\w.]+(?:\+"|$)/g, '{}').replace(/"$/, ''),
