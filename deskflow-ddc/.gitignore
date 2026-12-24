@@ -26,5 +26,4 @@ src-tauri/resources/
 src-tauri/gen/schemas/
 
 .engine-cache/
-website/.vitepress/cache/
-website/.vitepress/dist/
+website/
