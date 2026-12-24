@@ -59,7 +59,6 @@ impl Runtime {
         } else {
             engine::ProviderEdges::default()
         };
-        self.reset_game_mode().await;
         self.spawn_engine_locked(&mut guard, link, peer, address, open_edges)
             .await
     }
@@ -167,6 +166,11 @@ impl Runtime {
                 if !self.current(link) {
                     return;
                 }
+                // The new engine has the input on this computer, so it must not
+                // start locked, unless the input goes back below.
+                if input_was_away && restore_owner.is_none() {
+                    self.edge_lock.input_returned();
+                }
                 match self
                     .spawn_engine_locked(&mut guard, link, &peer, link.address, desired)
                     .await
@@ -186,11 +190,7 @@ impl Runtime {
             if !reconfigured {
                 return;
             }
-            // The new engine has the input on this computer.
             let Some(target) = restore_owner else {
-                if input_was_away {
-                    self.input_returned();
-                }
                 return;
             };
             let mut updates = self.updates.subscribe();

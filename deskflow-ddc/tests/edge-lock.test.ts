@@ -150,7 +150,6 @@ describe('edge lock', () => {
       '边界锁定快捷键与锁定 Windows 接收端的快捷键相同，请选择其他组合',
       '键鼠引擎没有确认边界锁定的更改，边界可能仍被锁定；请重试，若仍失败请重新开始共享',
       '共享运行时，当前系统只能用快捷键更改边界锁定',
-      '保存边界锁定状态失败：磁盘已满',
       '边界锁定快捷键注册失败，将自动重试：占用',
     ])
       expect(translateRuntimeMessage(message), message).not.toBe(message)

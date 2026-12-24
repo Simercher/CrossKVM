@@ -143,7 +143,7 @@ export interface Snapshot {
   listening: boolean
   connected: boolean
   engine: 'stopped' | 'starting' | 'ready' | 'error'
-  /** The edge lock as the engine applies it; the saved choice while no engine runs. */
+  /** The edge lock as the engine applies it; the user's choice while no engine runs. */
   edgeLocked: boolean
   /** Game Mode as the engine confirmed it; never remembered. */
   gameMode: boolean

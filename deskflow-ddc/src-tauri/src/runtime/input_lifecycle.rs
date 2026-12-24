@@ -51,6 +51,9 @@ impl Runtime {
         let host = s.config.role == "host";
         let was_ready = s.engine == "ready";
         s.engine = if connected { "ready" } else { "starting" }.into();
+        if host && connected {
+            self.edge_lock.engine_connected(link.id);
+        }
         if host && (!connected || !was_ready) {
             // Deskflow force-leaves a disconnected secondary. Reconnecting a
             // socket does not re-enter that secondary.

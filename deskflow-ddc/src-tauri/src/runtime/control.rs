@@ -1005,6 +1005,10 @@ impl Runtime {
         let mut i = self.inner.lock().await;
         if self.session_matches(epoch, id) {
             i.state.engine = "stopped".into();
+            // An attempt that never connected is no disconnect.
+            if self.edge_lock.was_connected(id) {
+                self.end_edge_lock(&mut i.state);
+            }
         }
         drop(i);
         self.publish();

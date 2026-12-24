@@ -175,10 +175,6 @@ const patternRuntimeMessages: Array<[RegExp, (...args: string[]) => string]> = [
       `Failed to register edge lock hotkey (will retry): ${translateRuntimeMessage(detail)}`,
   ],
   [
-    /^保存边界锁定状态失败：(.+)$/,
-    (_, detail) => `Failed to save the edge lock state: ${translateRuntimeMessage(detail)}`,
-  ],
-  [
     /^登录启动项检测失败：(.+)$/,
     (_, detail) => `Failed to check login item: ${translateRuntimeMessage(detail)}`,
   ],

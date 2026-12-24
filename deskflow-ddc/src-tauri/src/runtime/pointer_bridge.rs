@@ -576,7 +576,6 @@ pub(super) mod tests {
                 },
                 trusted_peer: None,
                 last_verified_address: None,
-                edge_locked: false,
             },
             pairing: protocol::new_pairing(),
         };

@@ -1,33 +1,52 @@
 //! The lock together with everything that brings input and display back.
 use super::super::display_return::tests::*;
+use super::tests::chosen;
 use super::*;
 use crate::system_events::Event;
 
 const LOCKED_LINE: &str = "[t] INFO: cursor locked to current computer";
 
-/// A session whose engine started with the remembered lock.
+const UNLOCKED_LINE: &str = "[t] INFO: cursor unlocked from current computer";
+
+/// A connected session whose engine started with the lock.
 async fn locked() -> Fixture {
     let f = Fixture::new(PeerDdc::Fails).await;
-    f.runtime.inner.lock().await.store.value.edge_locked = true;
+    f.runtime.inner.lock().await.state.engine = "stopped".into();
+    f.runtime.set_edge_lock(true).await.unwrap();
     assert!(f.runtime.edge_lock_for_launch().await);
+    f.input_connection(true).await;
     f.runtime.start_edge_lock();
     f
 }
 
-/// Shown, saved and known to the engine as locked, without any lock command.
+/// Shown, wanted and known to the engine as locked, without any lock command.
 async fn assert_still_locked(f: &Fixture) {
-    let i = f.runtime.inner.lock().await;
-    assert!(i.state.edge_locked && i.store.value.edge_locked);
+    assert!(f.runtime.snapshot().await.edge_locked && chosen(&f.runtime));
     assert_eq!(
         *f.runtime.edge_lock.engine.borrow(),
         EngineLock::Known(true)
     );
-    drop(i);
     assert_eq!(f.injected("lock-on") + f.injected("lock-off"), 0);
 }
 
+/// The engine is gone and the lock with it, so there was nothing to command.
+async fn assert_ended_with_the_engine(f: &Fixture) {
+    assert!(!f.runtime.snapshot().await.edge_locked && !chosen(&f.runtime));
+    assert_eq!(f.injected("lock-on") + f.injected("lock-off"), 0);
+}
+
+/// The engine double moves the input without a log line, so report it here.
+async fn report_the_return(f: &Fixture) {
+    assert_still_locked(f).await;
+    f.runtime.input_returned();
+    until("unlock command", || async { f.injected("lock-off") == 1 }).await;
+    assert!(f.runtime.snapshot().await.edge_locked, "not confirmed yet");
+    f.runtime.observe_edge_lock(UNLOCKED_LINE).await;
+    assert!(!f.runtime.snapshot().await.edge_locked && !chosen(&f.runtime));
+}
+
 #[tokio::test]
-async fn the_emergency_return_works_while_locked_also_during_a_switch() {
+async fn the_emergency_return_works_while_locked_and_only_then_ends_the_lock() {
     for during_switch in [false, true] {
         let f = locked().await;
         let link = f.link().await;
@@ -58,12 +77,12 @@ async fn the_emergency_return_works_while_locked_also_during_a_switch() {
         }
         assert_eq!(f.active().await.as_ref(), Some(&f.local));
         f.assert_on_controller().await;
-        assert_still_locked(&f).await;
+        report_the_return(&f).await;
     }
 }
 
 #[tokio::test]
-async fn a_failed_switch_a_disconnect_and_a_stop_return_both_and_keep_the_lock() {
+async fn a_failed_switch_a_disconnect_and_a_stop_return_both_and_end_the_lock() {
     for end in ["failed switch", "disconnect", "stop"] {
         let f = locked().await;
         match end {
@@ -84,12 +103,16 @@ async fn a_failed_switch_a_disconnect_and_a_stop_return_both_and_keep_the_lock()
         }
         assert_eq!(f.writes().last().unwrap(), LOCAL_INPUT, "{end}");
         f.assert_on_controller().await;
-        assert_still_locked(&f).await;
+        if end == "failed switch" {
+            report_the_return(&f).await;
+        } else {
+            assert_ended_with_the_engine(&f).await;
+        }
     }
 }
 
 #[tokio::test]
-async fn sleeping_while_locked_returns_the_display_after_waking_and_keeps_the_lock() {
+async fn sleeping_while_locked_returns_the_display_after_waking_and_ends_the_lock() {
     let f = locked().await;
     f.on_peer().await;
     f.runtime.start_system_events();
@@ -111,15 +134,16 @@ async fn sleeping_while_locked_returns_the_display_after_waking_and_keeps_the_lo
         .unwrap();
     assert_eq!(f.writes(), [LOCAL_INPUT]);
     f.assert_on_controller().await;
-    assert_still_locked(&f).await;
+    assert_ended_with_the_engine(&f).await;
 }
 
 #[tokio::test]
-async fn input_that_only_lost_its_connection_goes_back_by_itself_while_locked() {
+async fn input_that_only_lost_its_connection_ends_the_lock_and_still_goes_back_by_itself() {
     let f = locked().await;
     f.on_peer().await;
     f.input_connection(false).await;
     assert_eq!(f.active().await.as_ref(), Some(&f.local));
+    report_the_return(&f).await;
     f.input_connection(true).await;
     until("input back on the peer", || async {
         f.active().await.as_deref() == Some(PEER)
@@ -127,7 +151,7 @@ async fn input_that_only_lost_its_connection_goes_back_by_itself_while_locked() 
     .await;
     assert_eq!(f.injected("peer"), 1);
     assert!(f.writes().is_empty());
-    assert_still_locked(&f).await;
+    assert!(!f.runtime.snapshot().await.edge_locked);
 }
 
 #[tokio::test]
@@ -180,6 +204,7 @@ async fn a_crossing_cancelled_by_the_lock_changes_nothing_else() {
 #[tokio::test]
 async fn the_lock_can_be_changed_while_a_lost_connection_is_cleaned_up() {
     let f = Fixture::new(PeerDdc::Fails).await;
+    f.input_connection(true).await;
     f.runtime.start_edge_lock();
     f.flag("ignore", "9");
     f.push_edge(PEER).await;
@@ -193,8 +218,6 @@ async fn the_lock_can_be_changed_while_a_lost_connection_is_cleaned_up() {
     f.runtime.set_edge_lock(true).await.unwrap();
     assert!(f.runtime.snapshot().await.connected, "still cleaning up");
     cleanup.await.unwrap();
-    let i = f.runtime.inner.lock().await;
-    assert!(i.state.edge_locked && i.store.value.edge_locked);
-    drop(i);
+    assert!(f.runtime.snapshot().await.edge_locked && chosen(&f.runtime));
     assert_eq!(f.injected("lock-on"), 0, "there is no engine to command");
 }

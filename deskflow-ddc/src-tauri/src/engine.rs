@@ -1603,7 +1603,7 @@ mod tests {
         }
     }
     #[test]
-    fn provider_starts_with_the_remembered_edge_lock() {
+    fn provider_starts_with_the_chosen_edge_lock() {
         let directory = tempfile::tempdir().unwrap();
         identity(directory.path()).unwrap();
         let local = uuid::Uuid::new_v4().to_string();

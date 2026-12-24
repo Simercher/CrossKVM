@@ -111,7 +111,7 @@ pub struct Snapshot {
     pub listening: bool,
     pub connected: bool,
     pub engine: String,
-    /// The lock as the engine applies it; the saved choice while no engine runs.
+    /// The lock as the engine applies it; the user's choice while no engine runs.
     pub edge_locked: bool,
     /// Whether the engine confirmed Game Mode, which locks the edges as well.
     pub game_mode: bool,
@@ -171,7 +171,7 @@ impl Snapshot {
             listening: false,
             connected: false,
             engine: "stopped".into(),
-            edge_locked: store.value.edge_locked,
+            edge_locked: false,
             game_mode: false,
             engine_source: "bundled".into(),
             windows_service: crate::windows_service::Status::default(),
@@ -1137,6 +1137,10 @@ impl Runtime {
             // The display is brought back below. Until that is confirmed, an
             // interrupted switch leaves the picture uncertain.
             i.state.control_disconnected();
+            // An engine that could not be stopped may still be locked.
+            if engine_result.is_ok() {
+                self.end_edge_lock(&mut i.state);
+            }
             return_due = self.display_return_due(&before);
             check =
                 !return_due && self.switch_protection.slept_here() && self.returns_display(&before);
@@ -1338,7 +1342,6 @@ mod tests {
                     fingerprint: "a".repeat(64),
                 }),
                 last_verified_address: None,
-                edge_locked: false,
             },
             pairing: protocol::new_pairing(),
         };

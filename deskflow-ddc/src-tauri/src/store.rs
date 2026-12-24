@@ -24,9 +24,6 @@ pub struct Stored {
     pub trusted_peer: Option<Pin>,
     #[serde(default)]
     pub last_verified_address: Option<std::net::IpAddr>,
-    /// Kept outside `config` so saving a settings draft cannot revert it.
-    #[serde(default)]
-    pub edge_locked: bool,
 }
 pub struct Store {
     pub directory: PathBuf,
@@ -60,6 +57,10 @@ fn upgrade_config(config: &mut serde_json::Value) {
 fn decode_settings(bytes: &[u8]) -> Result<Stored> {
     const DAMAGED: &str = "配置损坏；未覆盖原文件";
     let mut raw: serde_json::Value = serde_json::from_slice(bytes).context(DAMAGED)?;
+    if let Some(settings) = raw.as_object_mut() {
+        // The edge lock was remembered before.
+        settings.remove("edgeLocked");
+    }
     if let Some(config) = raw.get_mut("config") {
         upgrade_config(config);
     }
@@ -113,7 +114,6 @@ impl Store {
                 config: Config::default(),
                 trusted_peer: None,
                 last_verified_address: None,
-                edge_locked: false,
             },
             Err(e) => return Err(e.into()),
         };
@@ -245,7 +245,6 @@ mod tests {
             config: Config::default(),
             trusted_peer: None,
             last_verified_address: None,
-            edge_locked: false,
         }
     }
     #[test]
@@ -336,22 +335,25 @@ mod tests {
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
     }
     #[test]
-    fn settings_without_the_edge_lock_load_unlocked_with_the_default_shortcut() {
+    fn settings_without_the_edge_lock_shortcut_load_with_the_default_one() {
         let mut old = serde_json::to_value(unpaired()).unwrap();
-        old.as_object_mut().unwrap().remove("edgeLocked");
         old["config"]
             .as_object_mut()
             .unwrap()
             .remove("lockShortcut");
         let restored = decode_settings(&serde_json::to_vec(&old).unwrap()).unwrap();
-        assert!(!restored.edge_locked);
         assert_eq!(restored.config.lock_shortcut, "control+alt+L");
-        let locked = Stored {
-            edge_locked: true,
-            ..restored
-        };
-        let saved = serde_json::to_vec(&locked).unwrap();
-        assert!(decode_settings(&saved).unwrap().edge_locked);
+    }
+    #[test]
+    fn a_remembered_edge_lock_is_dropped_but_other_unknown_settings_are_refused() {
+        for locked in [true, false] {
+            let mut old = older_settings();
+            old["edgeLocked"] = locked.into();
+            assert!(decoded(&old).get("edgeLocked").is_none());
+        }
+        let mut unknown = older_settings();
+        unknown["surprise"] = true.into();
+        assert!(decode_settings(&serde_json::to_vec(&unknown).unwrap()).is_err());
     }
     #[test]
     fn a_saved_edge_lock_hotkey_stays_and_game_mode_takes_a_free_one() {
@@ -388,7 +390,6 @@ mod tests {
                 config: Config::default(),
                 trusted_peer: None,
                 last_verified_address: None,
-                edge_locked: false,
             },
             pairing: new_pairing(),
         };
@@ -433,6 +434,7 @@ mod tests {
                 let loaded = decoded(&old);
                 let mut expected = old.clone();
                 expected["version"] = 3.into();
+                expected.as_object_mut().unwrap().remove("edgeLocked");
                 expected["config"]
                     .as_object_mut()
                     .unwrap()
