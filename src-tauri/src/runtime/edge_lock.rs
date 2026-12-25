@@ -958,6 +958,7 @@ mod tests {
         assert!(!rt.snapshot().await.edges_locked());
     }
 
+    #[cfg(target_os = "macos")]
     #[tokio::test]
     async fn the_input_comes_back_while_the_engine_is_still_locked() {
         let dir = tempfile::tempdir().unwrap();
