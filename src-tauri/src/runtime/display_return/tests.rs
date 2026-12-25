@@ -381,6 +381,7 @@ pub(in crate::runtime) async fn connect(
                 match ddc {
                     PeerDdc::Hangs => continue,
                     PeerDdc::LandsLate(delay) if std::mem::take(&mut first) => {
+                        std::fs::write(current.with_file_name("peer-asked"), "").unwrap();
                         tokio::time::sleep(delay).await;
                         let value = if target == PEER {
                             PEER_INPUT
@@ -841,8 +842,11 @@ async fn a_late_peer_write_cannot_undo_a_return() {
         f.flag("ignore", "2");
         f.push_edge(PEER).await;
         if disconnect {
-            f.wait_writes(1).await;
-            tokio::time::sleep(Duration::from_millis(50)).await;
+            // Only a command the peer already has can still land afterwards.
+            until("the peer's command", || async {
+                f.file("peer-asked").exists()
+            })
+            .await;
             f.link().await.session.close();
             f.runtime.cleanup_session(1, 1).await;
         }
