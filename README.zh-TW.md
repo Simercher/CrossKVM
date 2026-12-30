@@ -11,13 +11,13 @@
 
 ## 目前狀態
 
-目前只修改了 macOS 端。實測過的組合是：
+兩台電腦現在都使用本專案，不需要安裝原版 App，也不需要另外安裝 Deskflow。目前使用的組合是：
 
 - **主控電腦（接鍵盤滑鼠）**：Apple Silicon Mac，使用本專案
-- **另一台電腦**：Windows，使用原版 [deskflow-ddc v0.5.0](https://github.com/Fantasy1316/deskflow-ddc/releases)
+- **另一台電腦**：Windows x64，使用本專案
 - **共用螢幕**：Dell P2421
 
-因此 Windows 端沒有下列任何修改。本專案的 Windows 版、依網路分別配對，以及由 Windows 擔任主控電腦，都還在規劃中。
+下列修改大多由主控電腦執行，所以只在 Mac 主控時實測過。邊界鎖定只能在主控電腦上開關。由 Windows 擔任主控電腦還沒有完整驗證，依網路分別配對仍在規劃中。
 
 ## 和原版的差異
 
@@ -31,7 +31,23 @@
 - **三種介面語言**：繁體中文、簡體中文、English。
 - **已移除**：App 內自動更新、原版安裝檔下載連結，以及直接切換的快捷鍵（`F10`）。
 
-沿用原版的功能，例如檔案傳輸、剪貼簿檔案同步、Signal Switch、Intel Mac 與 Ubuntu 支援，在本專案中沒有特別驗證過。
+沿用原版的功能，例如檔案傳輸、剪貼簿檔案同步、Signal Switch 與 Ubuntu 支援，在本專案中沒有特別驗證過。
+
+## 下載
+
+目前還沒有正式發布的版本。`main` 分支每次 GitHub Actions 執行成功後，都會附上打包好的檔案，保留 7 天，需要登入 GitHub 才能下載。
+
+| 平台                           | Workflow                                                                                        | 檔案          |
+| ------------------------------ | ----------------------------------------------------------------------------------------------- | ------------- |
+| macOS 14 以上（Apple Silicon） | [Tauri Build](https://github.com/Simercher/CrossKVM/actions/workflows/tauri.yml)                | `.app`（zip） |
+| Windows x64                    | [Tauri Build](https://github.com/Simercher/CrossKVM/actions/workflows/tauri.yml)                | `.exe` 安裝檔 |
+| Ubuntu x64 / arm64（實驗性質） | [Ubuntu experimental build](https://github.com/Simercher/CrossKVM/actions/workflows/ubuntu.yml) | `.deb`        |
+
+- 不提供 Intel Mac 版本。
+- 本專案的 App 名稱、識別碼和版本號（0.5.0）都和原版相同，所以會取代原版，不會並存。看得到 **邊界鎖定** 的就是本專案的版本。
+- 使用 Windows 背景服務時，更新 Windows 版後要先停止共享，再按 **更新服務**。
+- `.deb` 要選和你的 Ubuntu 版本（24.04 或 26.04）相同的那一個。
+- Ubuntu 在 X11 工作階段可以當主控電腦，也可以被控制；在 Wayland 工作階段只能被控制，而 Ubuntu 26.04 的預設桌面只有 Wayland。第一次連線時，系統會要求允許遠端控制，必須按允許。Ubuntu 螢幕鎖定，或閒置太久而關閉時，會暫停共享；用接在 Ubuntu 上的鍵盤或滑鼠解鎖、喚醒後會自動恢復，無法從另一台電腦操作。如果不想常被暫停，請在 Ubuntu 把關閉螢幕的等待時間調長。Wayland 支援還沒有在實機上測試過。
 
 ## 建置（macOS）
 
@@ -51,8 +67,6 @@ pnpm pack:mac
 1. 在螢幕的實體選單開啟 **DDC/CI**。
 2. 兩台電腦都打開 **畫面切換**，掃描螢幕、選擇共用螢幕、按 **開始偵測**，填好輸入值並測試兩個方向。
 3. 在 **裝置配對**，先讓接鍵盤滑鼠的電腦開始等待連線，再到另一台輸入 6 位數配對碼。
-
-原版的 Windows App 只有簡體中文和英文介面，上面的繁體名稱適用於本專案的版本。
 
 切換失敗時可以參考[螢幕相容性清單](docs/COMPATIBILITY.md)。
 

@@ -11,13 +11,13 @@ Move the pointer across the screen edge and your keyboard, mouse and the shared 
 
 ## Status
 
-Only the macOS side has been changed so far. The tested setup is:
+Both computers now run this fork. The original app and a separate Deskflow install are not needed. The setup in use is:
 
 - **Controller (keyboard and mouse plugged in):** Apple Silicon Mac running this fork
-- **Other computer:** Windows running the original [deskflow-ddc v0.5.0](https://github.com/Fantasy1316/deskflow-ddc/releases)
+- **Other computer:** Windows x64 running this fork
 - **Shared monitor:** Dell P2421
 
-The Windows app therefore has none of the changes below. A Windows build of this fork, per-network pairing and a Windows controller are planned.
+Most of the changes below are carried out by the controller, so they have only been tested with the Mac in that role. Edge Lock can only be switched on the controller. Using Windows as the controller has not been fully verified, and per-network pairing is still planned.
 
 ## What this fork changes
 
@@ -31,7 +31,23 @@ The Windows app therefore has none of the changes below. A Windows build of this
 - **Three interface languages:** English, Traditional Chinese and Simplified Chinese.
 - **Removed:** the in-app updater, links to upstream installers, and the direct switch hotkey (`F10`).
 
-Features inherited from upstream, such as file transfer, clipboard file sync, Signal Switch, Intel Mac and Ubuntu support, have not been specifically verified in this fork.
+Features inherited from upstream, such as file transfer, clipboard file sync, Signal Switch and Ubuntu support, have not been specifically verified in this fork.
+
+## Download
+
+There are no releases yet. Builds are attached to successful GitHub Actions runs on `main` and kept for 7 days. Downloading them requires a GitHub account.
+
+| Platform                          | Workflow                                                                                        | File             |
+| --------------------------------- | ----------------------------------------------------------------------------------------------- | ---------------- |
+| macOS 14 or later (Apple Silicon) | [Tauri Build](https://github.com/Simercher/CrossKVM/actions/workflows/tauri.yml)                | `.app` in a zip  |
+| Windows x64                       | [Tauri Build](https://github.com/Simercher/CrossKVM/actions/workflows/tauri.yml)                | `.exe` installer |
+| Ubuntu x64 / arm64 (experimental) | [Ubuntu experimental build](https://github.com/Simercher/CrossKVM/actions/workflows/ubuntu.yml) | `.deb`           |
+
+- Intel Mac builds are not provided.
+- This fork has the same app name, identifier and version number (0.5.0) as the original, so it replaces the original instead of installing next to it. Builds that show **Edge Lock** are from this fork.
+- If you use **Windows Background Service**, stop sharing and press **Update Service** after updating the Windows app.
+- Pick the `.deb` that matches your Ubuntu version (24.04 or 26.04).
+- On Ubuntu, an X11 session can control the other computer or be controlled by it. A Wayland session, the only kind the default Ubuntu 26.04 desktop offers, can only be controlled. The first connection shows a system permission dialog that you have to allow. While the Ubuntu screen is locked, or has turned off because Ubuntu was idle, sharing pauses. It resumes once you unlock or wake the screen with a keyboard or mouse connected to Ubuntu; the other computer cannot do that. If the pauses get in the way, make Ubuntu wait longer before it turns off the screen. Wayland support has not been tested on a real machine yet.
 
 ## Build (macOS)
 

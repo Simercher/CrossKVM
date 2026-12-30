@@ -11,13 +11,13 @@
 
 ## 当前状态
 
-目前只修改了 macOS 端。实测过的组合是：
+两台电脑现在都使用本项目，不需要安装原版应用，也不需要另外安装 Deskflow。目前使用的组合是：
 
 - **主控电脑（连接键盘鼠标）**：Apple Silicon Mac，使用本项目
-- **另一台电脑**：Windows，使用原版 [deskflow-ddc v0.5.0](https://github.com/Fantasy1316/deskflow-ddc/releases)
+- **另一台电脑**：Windows x64，使用本项目
 - **共用显示器**：Dell P2421
 
-因此 Windows 端没有下列任何修改。本项目的 Windows 版、按网络分别配对，以及由 Windows 担任主控电脑，都还在规划中。
+下列修改大多由主控电脑执行，所以只在 Mac 主控时实测过。边界锁定只能在主控电脑上开关。由 Windows 担任主控电脑还没有完整验证，按网络分别配对仍在规划中。
 
 ## 与原版的差异
 
@@ -31,7 +31,23 @@
 - **三种界面语言**：简体中文、繁体中文、English。
 - **已移除**：应用内自动更新、原版安装包下载链接，以及直接切换的快捷键（`F10`）。
 
-沿用原版的功能，例如文件传输、剪贴板文件同步、Signal Switch、Intel Mac 与 Ubuntu 支持，在本项目中没有专门验证过。
+沿用原版的功能，例如文件传输、剪贴板文件同步、Signal Switch 与 Ubuntu 支持，在本项目中没有专门验证过。
+
+## 下载
+
+目前还没有正式发布的版本。`main` 分支每次 GitHub Actions 运行成功后，都会附上打包好的文件，保留 7 天，需要登录 GitHub 才能下载。
+
+| 平台                             | Workflow                                                                                        | 文件          |
+| -------------------------------- | ----------------------------------------------------------------------------------------------- | ------------- |
+| macOS 14 及以上（Apple Silicon） | [Tauri Build](https://github.com/Simercher/CrossKVM/actions/workflows/tauri.yml)                | `.app`（zip） |
+| Windows x64                      | [Tauri Build](https://github.com/Simercher/CrossKVM/actions/workflows/tauri.yml)                | `.exe` 安装包 |
+| Ubuntu x64 / arm64（实验性质）   | [Ubuntu experimental build](https://github.com/Simercher/CrossKVM/actions/workflows/ubuntu.yml) | `.deb`        |
+
+- 不提供 Intel Mac 版本。
+- 本项目的应用名称、标识符和版本号（0.5.0）都与原版相同，所以会取代原版，不会并存。能看到 **边界锁定** 的就是本项目的版本。
+- 使用 Windows 后台服务时，更新 Windows 版后要先停止共享，再点击 **更新服务**。
+- `.deb` 要选择与你的 Ubuntu 版本（24.04 或 26.04）相同的那一个。
+- Ubuntu 在 X11 会话中可以当主控电脑，也可以被控制；在 Wayland 会话中只能被控制，而 Ubuntu 26.04 的默认桌面只有 Wayland。首次连接时，系统会要求允许远程控制，必须选择允许。Ubuntu 屏幕锁定，或闲置太久而关闭时，会暂停共享；用接在 Ubuntu 上的键盘或鼠标解锁、唤醒后会自动恢复，无法从另一台电脑操作。如果不想经常被暂停，请在 Ubuntu 中把关闭屏幕的等待时间调长。Wayland 支持还没有在实机上测试过。
 
 ## 构建（macOS）
 
