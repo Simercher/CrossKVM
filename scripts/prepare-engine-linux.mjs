@@ -1,6 +1,7 @@
 // Build the pinned Deskflow source against this Ubuntu baseline. Qt >= 6.7
 // must be installed first (CI uses Qt 6.8.3). Never reuse a newer distro's ELF.
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import {
   copyFileSync,
   cpSync,
@@ -27,7 +28,37 @@ export function prepareLinux({
       'Ubuntu engine preparation must run on Ubuntu, not through a macOS cross build.',
     )
   const sourceHash = digest(source)
-  const buildRoot = join(cache, `linux-${process.arch}-${sourceHash.slice(0, 16)}`)
+  const dependencies = [
+    {
+      name: 'libei',
+      version: '1.3.0',
+      sha: '162dc7b0d86a4575cdde1d3cb04f364f89a8b1ba6d95fe0b442564e0444d851d',
+      url: 'https://gitlab.freedesktop.org/libinput/libei/-/archive/1.3.0/libei-1.3.0.tar.gz',
+      options: ['-Dtests=disabled', '-Dliboeffis=disabled'],
+    },
+    {
+      name: 'libportal',
+      version: '0.10.0',
+      sha: 'e1b6913c6d9015bfa918ace86f82c30940982add97aed9c18cc929c5327054fd',
+      url: 'https://codeload.github.com/flatpak/libportal/tar.gz/refs/tags/0.10.0',
+      options: [
+        '-Dbackend-gtk3=disabled',
+        '-Dbackend-gtk4=disabled',
+        '-Dbackend-qt5=disabled',
+        '-Dbackend-qt6=disabled',
+        '-Dintrospection=false',
+        '-Dvapi=false',
+        '-Ddocs=false',
+        '-Dtests=false',
+      ],
+    },
+  ]
+  // CMake and Meson remember what they found in a dependency. A new dependency
+  // version needs a new directory, or a restored cache would keep the old result.
+  const buildHash = createHash('sha256')
+    .update(sourceHash + JSON.stringify(dependencies))
+    .digest('hex')
+  const buildRoot = join(cache, `linux-${process.arch}-${buildHash.slice(0, 16)}`)
   const prefix = join(buildRoot, 'deps')
   mkdirSync(buildRoot, { recursive: true })
   const env = {
@@ -42,31 +73,6 @@ export function prepareLinux({
   // Qt installers may prepend a different Python without those modules.
   const meson = (args) =>
     run('/usr/bin/meson', args, { env: { ...env, PATH: `/usr/bin:${env.PATH}` } })
-  const dependencies = [
-    {
-      name: 'libei',
-      version: '1.3.0',
-      sha: '162dc7b0d86a4575cdde1d3cb04f364f89a8b1ba6d95fe0b442564e0444d851d',
-      url: 'https://gitlab.freedesktop.org/libinput/libei/-/archive/1.3.0/libei-1.3.0.tar.gz',
-      options: ['-Dtests=disabled', '-Dliboeffis=disabled'],
-    },
-    {
-      name: 'libportal',
-      version: '0.9.1',
-      sha: 'ea422b789ae487e04194d387bea031fd7485bf88a18aef8c767f7d1c29496a4e',
-      url: 'https://codeload.github.com/flatpak/libportal/tar.gz/refs/tags/0.9.1',
-      options: [
-        '-Dbackend-gtk3=disabled',
-        '-Dbackend-gtk4=disabled',
-        '-Dbackend-qt5=disabled',
-        '-Dbackend-qt6=disabled',
-        '-Dintrospection=false',
-        '-Dvapi=false',
-        '-Ddocs=false',
-        '-Dtests=false',
-      ],
-    },
-  ]
   const target = join(destination, 'deskflow')
   const payload = join(buildRoot, 'payload')
   rmSync(payload, { recursive: true, force: true })

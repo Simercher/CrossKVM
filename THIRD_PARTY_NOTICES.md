@@ -20,7 +20,7 @@ Deskflow 採用 GPL-2.0-only WITH LicenseRef-OpenSSL-Exception 授權。其 Qt�
 
 Ubuntu 使用系統的 `ddcutil`（GPL-2.0-or-later）以獨立程序送出 DDC/CI 指令；它由套件管理工具安裝，沒有嵌入 Rust 執行檔。X11 輸入橋接是使用系統 Xlib、RandR 與 XTest 函式庫的原創 MIT 程式碼。
 
-Linux 引擎準備腳本以固定 SHA-256 的上游封存檔建置 libei 1.3.0 與 libportal 0.9.1，並打包它們的共享函式庫、對應原始碼封存檔與授權檔。Qt 6.8.3 採動態連結；對應的 qtbase 原始碼封存檔與授權條款隨執行環境一起提供。發行版提供的函式庫以 Debian 相依套件安裝。Linux 的 WebView 使用 WebKitGTK，配對憑證以 Secret Service 持久保存。
+Linux 引擎準備腳本以固定 SHA-256 的上游封存檔建置 libei 1.3.0 與 libportal 0.10.0，並打包它們的共享函式庫、對應原始碼封存檔與授權檔。Qt 6.8.3 採動態連結；對應的 qtbase 原始碼封存檔與授權條款隨執行環境一起提供。發行版提供的函式庫以 Debian 相依套件安裝。Linux 的 WebView 使用 WebKitGTK，配對憑證以 Secret Service 持久保存。
 
 ## Rust 與 Tauri 相依套件
 
