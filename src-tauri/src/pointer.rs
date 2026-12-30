@@ -472,7 +472,10 @@ pub fn cursor() -> Result<Point> {
         }
     }
     thread_local! { static DISPLAY: std::cell::RefCell<Option<Connection>> = const { std::cell::RefCell::new(None) }; }
-    crate::linux::ensure_x11()?;
+    ensure!(
+        crate::linux::graphical_session() != crate::linux::GraphicalSession::Wayland,
+        "Wayland 会话不允许应用读取鼠标位置"
+    );
     DISPLAY.with(|connection| -> Result<Point> {
         let mut connection = connection.borrow_mut();
         if connection.is_none() {

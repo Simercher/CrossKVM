@@ -10,6 +10,18 @@ fn poll_landing_allowed(s: &Snapshot, command_pending: bool) -> bool {
 }
 
 impl Runtime {
+    /// Whether this computer has to leave the pointer where the engine put it.
+    async fn leaves_pointer_to_engine(&self, id: u64, request: &str) -> bool {
+        if !self.platform.pointer_is_private() {
+            return false;
+        }
+        self.trace(
+            "input.receiverLandSkipped",
+            json!({"session":id,"request":request,"reason":"wayland"}),
+        )
+        .await;
+        true
+    }
     fn pointer_session_current(&self, id: u64) -> bool {
         self.active_session.load(Ordering::Acquire) == id
             && self.system_events.ready()
@@ -39,6 +51,9 @@ impl Runtime {
         entry: Option<Point>,
     ) -> Result<()> {
         let point = self.shared_pointer_target(link, position).await?;
+        if self.leaves_pointer_to_engine(link.id, "shared").await {
+            return Ok(());
+        }
         #[cfg(windows)]
         if let Some(expected) = entry {
             // After an F18 hotkey transfer, wait briefly for Deskflow Server's
@@ -73,6 +88,13 @@ impl Runtime {
     }
     pub(super) async fn land_at(&self, id: u64, entry: Option<Point>) -> Result<()> {
         ensure!(self.pointer_session_current(id), "共享会话已结束");
+        if self.platform.pointer_is_private() {
+            let s = self.snapshot().await;
+            pointer::selected(&s.cursor_displays, &s.config.retained_display_id)
+                .context("所选独立屏幕不可用")?;
+            self.leaves_pointer_to_engine(id, "land").await;
+            return Ok(());
+        }
         #[cfg(target_os = "macos")]
         {
             let s = self.snapshot().await;
@@ -299,6 +321,9 @@ impl Runtime {
         if s.display_status == "uncertain" || s.display_device_id.as_deref() != Some(&s.device_id) {
             return Ok(());
         }
+        if self.leaves_pointer_to_engine(id, "recover").await {
+            return Ok(());
+        }
         let current = pointer::cursor()?;
         if let Some(point) = s
             .cursor_displays
@@ -318,12 +343,15 @@ impl Runtime {
             let mut updates = this.updates.subscribe();
             let mut previous: Option<Point> = None;
             let mut cooldown = tokio::time::Instant::now();
+            // Without a readable pointer there is nothing to sample; stay parked.
+            let readable = !this.platform.pointer_is_private();
             loop {
                 // Sampling never clones the log history or starts a subprocess.
                 let (running, selected) = {
                     let i = this.inner.lock().await;
                     let s = &i.state;
-                    let enabled = input_only_edges(s)
+                    let enabled = readable
+                        && input_only_edges(s)
                         && s.engine == "ready"
                         && (!s.switching || this.switch_protection.settling())
                         && s.active_device_id.as_ref() == Some(&s.device_id)
@@ -626,6 +654,7 @@ pub(super) mod tests {
             commands: Mutex::new(()),
             switch_protection: switch_protection::Protection::immediate(),
             edge_lock: edge_lock::EdgeLock::default(),
+            lock_pause: lock_pause::LockPause::default(),
             effects: Mutex::new(()),
             command_pending: AtomicBool::new(false),
             keyboard_pending: AtomicU64::new(0),
@@ -887,6 +916,62 @@ pub(super) mod tests {
 
     async fn attach(runtime: &Runtime) -> Session {
         attach_with_requests(runtime).await.0
+    }
+
+    #[tokio::test]
+    async fn a_wayland_receiver_accepts_landing_requests_without_touching_the_pointer() {
+        // No native helper exists here, so any attempt to move the pointer fails.
+        let directory = tempfile::tempdir().unwrap();
+        let runtime = fixture(directory.path(), "client");
+        std::fs::create_dir_all(&runtime.platform.resources).unwrap();
+        std::fs::write(runtime.platform.resources.join("wayland-session"), "").unwrap();
+        let local = runtime.snapshot().await.device_id;
+        {
+            let mut i = runtime.inner.lock().await;
+            i.state.engine = "ready".into();
+            i.state.session_layout = Some(Layout {
+                host_side: "left".into(),
+                video: "manual".into(),
+            });
+            i.state.active_device_id = Some(local.clone());
+            i.state.display_device_id = Some(local);
+        }
+        let remote = attach(&runtime).await;
+        let link = runtime.link.lock().await.clone().unwrap();
+        let mut host = super::super::tests::peer();
+        host.role = "host".into();
+        link.peer.send_replace(Some(host));
+        for (method, payload) in [
+            ("land-pointer", Value::Null),
+            ("place-shared-pointer", json!(0.5)),
+        ] {
+            assert_eq!(
+                runtime.request(&link, method, payload).await.unwrap(),
+                json!(true),
+                "{method}"
+            );
+        }
+        runtime.recover_pointer(link.id).await.unwrap();
+        let log =
+            std::fs::read_to_string(directory.path().join("logs/deskflow-ddc.jsonl")).unwrap();
+        assert_eq!(log.matches("input.receiverLandSkipped").count(), 3);
+
+        // Neither request becomes valid without its screen or picture.
+        {
+            let mut i = runtime.inner.lock().await;
+            i.state.config.retained_display_id = "missing".into();
+            i.state.display_status = "uncertain".into();
+        }
+        for (method, payload) in [
+            ("land-pointer", Value::Null),
+            ("place-shared-pointer", json!(0.5)),
+        ] {
+            assert!(
+                runtime.request(&link, method, payload).await.is_err(),
+                "{method}"
+            );
+        }
+        remote.close();
     }
 
     #[tokio::test]

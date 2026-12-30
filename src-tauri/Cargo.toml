@@ -72,6 +72,7 @@ lto = "thin"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring = { version = "3", features = ["async-secret-service", "async-io", "crypto-rust"] }
+zbus = { version = "4", default-features = false, features = ["async-io"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-registry = "0.6.1"

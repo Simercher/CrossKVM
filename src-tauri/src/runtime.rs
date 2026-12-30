@@ -12,8 +12,10 @@ pub(crate) use display_source::SourcePrompt;
 mod edge_lock;
 #[cfg(feature = "desktop")]
 pub(crate) use edge_lock::{EdgeLockNotice, HotkeySource};
+mod lock_pause;
 mod output_switch;
 mod progress;
+mod remote_permission;
 pub use output_switch::RestoreRequest as OutputRestoreRequest;
 use progress::{SwitchProgress, SwitchStage};
 mod engine_session;
@@ -303,11 +305,18 @@ struct Inner {
     state: Snapshot,
     diagnostics: Diagnostics,
     sequence: u64,
-    diagnostic_line: Option<(String, u64, std::time::Instant)>,
+    diagnostic_line: Option<engine_session::RepeatedLine>,
     short_pin: ShortPin,
     pending_short_pin: Option<String>,
 }
 impl Inner {
+    fn begin_run(&mut self, listening: bool) {
+        self.state.running = true;
+        self.state.listening = listening;
+        self.state.last_error = None;
+        // An error that goes on in this run is shown again.
+        self.diagnostic_line = None;
+    }
     fn sync_short_pin(&mut self) {
         self.state.short_pairing_code = Some(self.short_pin.code.clone());
         self.state.short_pairing_expires_at = Some(self.short_pin.expires_at_ms);
@@ -373,6 +382,7 @@ pub struct Runtime {
     commands: Mutex<()>,
     switch_protection: switch_protection::Protection,
     edge_lock: edge_lock::EdgeLock,
+    lock_pause: lock_pause::LockPause,
     effects: Mutex<()>,
     command_pending: AtomicBool,
     keyboard_pending: AtomicU64,
@@ -448,6 +458,7 @@ impl Runtime {
             commands: Mutex::new(()),
             switch_protection: switch_protection::Protection::default(),
             edge_lock: edge_lock::EdgeLock::default(),
+            lock_pause: lock_pause::LockPause::default(),
             effects: Mutex::new(()),
             command_pending: AtomicBool::new(false),
             keyboard_pending: AtomicU64::new(0),
@@ -516,6 +527,7 @@ impl Runtime {
         self.start_pointer_poll();
         self.start_edge_lock();
         self.start_system_events();
+        self.start_screen_lock_watch();
         self.start_clipboard_watch();
     }
     pub async fn snapshot(&self) -> Snapshot {
@@ -663,7 +675,7 @@ impl Runtime {
         };
         let (control, accessibility, screens) = tokio::join!(
             self.platform.available(),
-            self.platform.accessibility(),
+            self.platform.accessibility(&c.role),
             self.platform.screens()
         );
         let outputs = if c.display_method == DisplayMethod::Signal {
@@ -694,7 +706,8 @@ impl Runtime {
         Ok(())
     }
     pub async fn check_accessibility(&self) -> Result<()> {
-        let trusted = self.platform.accessibility().await;
+        let role = self.snapshot().await.config.role;
+        let trusted = self.platform.accessibility(&role).await;
         self.inner.lock().await.state.dependencies.accessibility = trusted;
         self.publish();
         Ok(())
@@ -908,7 +921,7 @@ impl Runtime {
         )
         .await;
         #[cfg(target_os = "linux")]
-        crate::linux::ensure_x11()?;
+        crate::linux::graphical_session().ensure_supports(&self.snapshot().await.config.role)?;
         engine::assert_no_running_engine(&self.directory).await?;
         self.refresh().await?;
         let state = self.snapshot().await;
@@ -1015,9 +1028,7 @@ impl Runtime {
             if i.state.display_status == "uncertain" {
                 i.state.reset_display();
             }
-            i.state.running = true;
-            i.state.listening = listener.is_some();
-            i.state.last_error = None;
+            i.begin_run(listener.is_some());
         }
         if listener.is_some() {
             let mut d = self.discovery.lock().await;
@@ -1073,6 +1084,10 @@ impl Runtime {
     pub async fn stop(self: &Arc<Self>) -> Result<()> {
         self.interrupt_switch_wait();
         let _lifecycle = self.start_stop.lock().await;
+        self.stop_locked().await
+    }
+    /// Called with `start_stop` locked.
+    async fn stop_locked(self: &Arc<Self>) -> Result<()> {
         self.switch_protection.clear_pending_resume();
         self.switch_protection.take_slept_away();
         let before = self.snapshot().await;

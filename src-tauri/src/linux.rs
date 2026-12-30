@@ -8,14 +8,53 @@ use std::path::{Path, PathBuf};
 pub fn x11_session(kind: Option<&str>, wayland: bool, display: bool) -> bool {
     !wayland && kind != Some("wayland") && display
 }
-pub fn ensure_x11() -> Result<()> {
-    ensure!(
-        x11_session(std::env::var("XDG_SESSION_TYPE").ok().as_deref(),
-            std::env::var_os("WAYLAND_DISPLAY").is_some(),
-            std::env::var_os("DISPLAY").is_some()),
-        "当前键鼠共享仅支持 Ubuntu X11 会话；请注销并在登录界面选择 Ubuntu on Xorg。Wayland 可使用仅切换显示器模式，但暂不支持键鼠共享"
-    );
-    Ok(())
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GraphicalSession {
+    X11,
+    Wayland,
+    None,
+}
+/// XWayland also sets DISPLAY, so any sign of Wayland wins over it.
+pub fn classify_session(kind: Option<&str>, wayland: bool, display: bool) -> GraphicalSession {
+    if x11_session(kind, wayland, display) {
+        GraphicalSession::X11
+    } else if wayland || kind == Some("wayland") {
+        GraphicalSession::Wayland
+    } else {
+        GraphicalSession::None
+    }
+}
+pub fn graphical_session() -> GraphicalSession {
+    classify_session(
+        std::env::var("XDG_SESSION_TYPE").ok().as_deref(),
+        std::env::var_os("WAYLAND_DISPLAY").is_some(),
+        std::env::var_os("DISPLAY").is_some(),
+    )
+}
+impl GraphicalSession {
+    /// Wayland can receive input from another computer, but not provide it.
+    pub fn ensure_supports(self, role: &str) -> Result<()> {
+        ensure!(
+            self != Self::None,
+            "未检测到图形会话，无法启动键鼠共享；请登录 Ubuntu 桌面后重试"
+        );
+        ensure!(
+            self == Self::X11 || role == "client",
+            "Wayland 会话只支持由另一台电脑控制；请将本机改为键鼠接收端，或改用 X11 会话"
+        );
+        Ok(())
+    }
+    /// The engine selects its Wayland backend by XDG_SESSION_TYPE alone. Its
+    /// runtime has no Wayland platform plugin for Qt, and needs no window.
+    pub fn engine_environment(self) -> &'static [(&'static str, &'static str)] {
+        match self {
+            Self::Wayland => &[
+                ("XDG_SESSION_TYPE", "wayland"),
+                ("QT_QPA_PLATFORM", "offscreen"),
+            ],
+            Self::X11 | Self::None => &[("QT_QPA_PLATFORM", "xcb")],
+        }
+    }
 }
 pub fn ddcutil() -> Option<PathBuf> {
     ["/usr/bin/ddcutil", "/usr/local/bin/ddcutil"]
@@ -196,6 +235,59 @@ mod tests {
         assert!(!x11_session(Some("wayland"), false, true));
         assert!(!x11_session(Some("x11"), true, true));
         assert!(!x11_session(None, false, false));
+    }
+    #[test]
+    fn sessions_are_classified_with_wayland_taking_precedence_over_display() {
+        use GraphicalSession as Session;
+        for (kind, wayland, display, expected) in [
+            (Some("x11"), false, true, Session::X11),
+            (None, false, true, Session::X11),
+            (Some("wayland"), false, true, Session::Wayland),
+            (Some("wayland"), true, false, Session::Wayland),
+            (Some("x11"), true, true, Session::Wayland),
+            (None, true, false, Session::Wayland),
+            (Some("tty"), false, false, Session::None),
+            (Some("x11"), false, false, Session::None),
+        ] {
+            assert_eq!(
+                classify_session(kind, wayland, display),
+                expected,
+                "{kind:?}/{wayland}/{display}"
+            );
+        }
+    }
+    #[test]
+    fn wayland_only_receives_input_and_x11_does_both() {
+        use GraphicalSession as Session;
+        for role in ["host", "client"] {
+            assert!(Session::X11.ensure_supports(role).is_ok());
+            assert_eq!(
+                Session::None.ensure_supports(role).unwrap_err().to_string(),
+                "未检测到图形会话，无法启动键鼠共享；请登录 Ubuntu 桌面后重试"
+            );
+        }
+        assert!(Session::Wayland.ensure_supports("client").is_ok());
+        assert_eq!(
+            Session::Wayland
+                .ensure_supports("host")
+                .unwrap_err()
+                .to_string(),
+            "Wayland 会话只支持由另一台电脑控制；请将本机改为键鼠接收端，或改用 X11 会话"
+        );
+    }
+    #[test]
+    fn the_engine_gets_its_wayland_backend_only_in_a_wayland_session() {
+        assert_eq!(
+            GraphicalSession::Wayland.engine_environment(),
+            [
+                ("XDG_SESSION_TYPE", "wayland"),
+                ("QT_QPA_PLATFORM", "offscreen")
+            ]
+        );
+        assert_eq!(
+            GraphicalSession::X11.engine_environment(),
+            [("QT_QPA_PLATFORM", "xcb")]
+        );
     }
     #[test]
     fn vcp_parses_only_successful_input_source_responses() {

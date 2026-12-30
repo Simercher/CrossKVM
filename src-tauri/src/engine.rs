@@ -605,6 +605,10 @@ impl Engine {
         dir: &Path,
         events: mpsc::Sender<Event>,
     ) -> Result<Self> {
+        #[cfg(test)]
+        if binary.ends_with("test-engine") {
+            return Ok(Self::test_with_provider_edges(ProviderEdges::default()));
+        }
         assert_no_running_engine(dir).await?;
         #[cfg(unix)]
         let session_namespace = SessionNamespace::create(&std::env::temp_dir())?;
@@ -661,6 +665,9 @@ impl Engine {
                 dir.join("deskflow/receiver-route.json"),
             );
         }
+        // The engine keeps GNOME's remote control permission (its portal restore
+        // token) in Deskflow.state below XDG_STATE_HOME, not in the settings file
+        // rewritten for every launch. Clearing it makes GNOME ask again.
         command
             .env("XDG_CONFIG_HOME", dir.join("isolated-config"))
             .env("XDG_STATE_HOME", dir.join("isolated-state"));
@@ -672,14 +679,15 @@ impl Engine {
         }
         #[cfg(target_os = "linux")]
         {
-            crate::linux::ensure_x11()?;
+            let session = crate::linux::graphical_session();
+            session.ensure_supports(&c.role)?;
             // Never leave an input-grabbing core alive after an abrupt app exit.
             // Check the parent again after arming PDEATHSIG to close the fork race.
             let owner = std::process::id();
             unsafe {
                 command.pre_exec(move || crate::linux::arm_parent_death_signal(owner));
             }
-            command.env("QT_QPA_PLATFORM", "xcb");
+            command.envs(session.engine_environment().iter().copied());
         }
         let mut child = command.spawn().context("无法启动内置键鼠引擎")?;
         let pid = child.id().context("无法获取键鼠引擎进程 ID")?;
@@ -958,6 +966,13 @@ impl Engine {
     }
     #[cfg(test)]
     pub(crate) fn test_with_provider_edges(provider_edges: ProviderEdges) -> Self {
+        Self::test_stopping_after(provider_edges, None)
+    }
+    #[cfg(test)]
+    pub(crate) fn test_stopping_after(
+        provider_edges: ProviderEdges,
+        delay: Option<Duration>,
+    ) -> Self {
         #[cfg(unix)]
         let (reload, _requests) = mpsc::channel(1);
         #[cfg(unix)]
@@ -965,6 +980,9 @@ impl Engine {
         let (stop, mut stopping) = mpsc::channel::<oneshot::Sender<Result<()>>>(1);
         let task = tokio::spawn(async move {
             if let Some(reply) = stopping.recv().await {
+                if let Some(delay) = delay {
+                    tokio::time::sleep(delay).await;
+                }
                 let _ = reply.send(Ok(()));
             }
         });
@@ -1554,6 +1572,32 @@ mod tests {
                 server_config(&c, &local, &peer.id.to_string(), peer.retained_display).unwrap()
             );
         }
+    }
+    #[test]
+    fn preparing_a_session_keeps_the_wayland_permission_and_its_token_stays_private() {
+        let directory = tempfile::tempdir().unwrap();
+        identity(directory.path()).unwrap();
+        let state = directory.path().join("isolated-state/Deskflow.state");
+        let stored = "[client]\nxdpClipboardRetried=true\nxdpRestoreToken=secret-token\n";
+        atomic_write(&state, stored.as_bytes()).unwrap();
+        let c = Config {
+            role: "client".into(),
+            display_id: "1".into(),
+            local_input: Some(17),
+            peer_input: Some(1),
+            ..Config::default()
+        };
+        let local = uuid::Uuid::new_v4().to_string();
+        for _ in 0..2 {
+            let path = prepare(&c, &local, &peer(), directory.path(), "127.0.0.1").unwrap();
+            assert!(!std::fs::read_to_string(path)
+                .unwrap()
+                .contains("secret-token"));
+        }
+        assert_eq!(std::fs::read_to_string(&state).unwrap(), stored);
+        // The engine prints the token at this level; it never reaches our log.
+        let line = "[t] DEBUG: setting up remote desktop session with restore token secret-token";
+        assert!(output_event(line.into()).is_none());
     }
     #[test]
     fn provider_writes_edge_dwell_only_to_engine_settings() {

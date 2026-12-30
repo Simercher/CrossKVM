@@ -1,4 +1,5 @@
 // X11 only. No root privileges or global input grabs; Deskflow owns capture.
+// Under Wayland only "screens" works, through XWayland.
 #include <X11/Xlib.h>
 #include <X11/Xatom.h>
 #include <X11/keysym.h>
@@ -26,6 +27,7 @@ static void output_id(Display *d, Window root, XRRScreenResources *resources, RR
     XRROutputInfo *info = XRRGetOutputInfo(d, resources, output);
     if (!info) { json_string("unknown", 7); return; }
     // EDID plus connector survives XID/CRTC changes after sleep and hotplug.
+    // XWayland has no EDID: a fixed empty hash leaves the connector as the ID.
     char id[128];
     int length = snprintf(id, sizeof(id), "xrandr-");
     for (int i = 0; i < info->nameLen && i < 48; ++i) {
@@ -98,8 +100,9 @@ static int inject(Display *d, int host) {
 int main(int argc, char **argv) {
     const char *action = argc > 1 ? argv[1] : "check";
     const char *session = getenv("XDG_SESSION_TYPE");
-    if (getenv("WAYLAND_DISPLAY") || (session && strcmp(session, "wayland") == 0)) {
-        fputs("Wayland is not supported for input control; select Ubuntu on Xorg\n", stderr); return 3;
+    int wayland = getenv("WAYLAND_DISPLAY") || (session && strcmp(session, "wayland") == 0);
+    if (wayland && strcmp(action, "screens") != 0) {
+        fputs("Wayland does not allow input control through X11\n", stderr); return 3;
     }
     Display *d = XOpenDisplay(NULL);
     if (!d) { fputs("Cannot open X11 display\n", stderr); return 3; }

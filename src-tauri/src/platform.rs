@@ -221,9 +221,27 @@ impl Platform {
             "native/bin/mac-hotkey"
         })
     }
-    pub async fn accessibility(&self) -> bool {
+    /// Wayland neither reports the pointer position nor lets an application
+    /// move the pointer. There the engine alone places it.
+    pub(crate) fn pointer_is_private(&self) -> bool {
+        self.wayland_session()
+    }
+    pub(crate) fn wayland_session(&self) -> bool {
+        #[cfg(test)]
+        if self.resources.join("wayland-session").exists() {
+            return true;
+        }
+        platform() == "linux"
+            && crate::linux::graphical_session() == crate::linux::GraphicalSession::Wayland
+    }
+    pub async fn accessibility(&self, role: &str) -> bool {
         if platform() == "linux" {
-            return crate::linux::ensure_x11().is_ok()
+            let session = crate::linux::graphical_session();
+            if session == crate::linux::GraphicalSession::Wayland {
+                // GNOME asks for permission itself when the engine starts.
+                return session.ensure_supports(role).is_ok();
+            }
+            return session.ensure_supports(role).is_ok()
                 && self
                     .run(
                         self.resources.join("native/bin/linux-input"),

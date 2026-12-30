@@ -522,7 +522,15 @@ impl Runtime {
         let mut topology = self.topology_ready.subscribe();
         let mut next_discovery = tokio::time::Instant::now();
         let mut retry_trace = RetryTraceState::new();
+        self.lock_pause.forget_ended();
         while !cancel.is_cancelled() && self.epoch.load(Ordering::Acquire) == epoch {
+            // Connecting is pointless while the screen is locked: the provider
+            // ends a session whose engine does not connect in time.
+            tokio::select! {
+                biased;
+                _ = cancel.cancelled() => break,
+                _ = self.wait_unlocked() => {},
+            }
             if !wait_topology(topology.clone(), &cancel).await {
                 break;
             }
@@ -559,6 +567,7 @@ impl Runtime {
                 && self.epoch.load(Ordering::Acquire) == epoch
                 && self.system_events.ready()
                 && *self.topology_ready.borrow()
+                && !self.lock_pause.locked()
                 && tokio::time::Instant::now() >= next_discovery
             {
                 let interrupt = async {
@@ -639,6 +648,7 @@ impl Runtime {
                 || self.epoch.load(Ordering::Acquire) != epoch
                 || !self.system_events.ready()
                 || !*self.topology_ready.borrow()
+                || self.lock_pause.locked()
             {
                 return false;
             }
@@ -683,14 +693,17 @@ impl Runtime {
                         .await;
                     let verified = self.snapshot().await.connected;
                     if let Err(e) = result {
-                        self.log(
-                            "error",
-                            &format!(
-                                "连接 {}（{}）结束：{e}",
-                                candidate.address, candidate.source
-                            ),
-                        )
-                        .await;
+                        let message = format!(
+                            "连接 {}（{}）结束：{e}",
+                            candidate.address, candidate.source
+                        );
+                        if self.lock_pause.locked() {
+                            // Expected: the provider does not wait for the unlock.
+                            self.trace("connection.endedWhileLocked", json!({"message":message}))
+                                .await;
+                        } else {
+                            self.log("error", &message).await;
+                        }
                     }
                     self.cleanup_session(epoch, id).await;
                     if verified {
@@ -949,6 +962,12 @@ impl Runtime {
                 )
                 .await;
             }
+        }
+        if self.platform.wayland_session() {
+            return tokio::select! {
+                result = self.maintain_connection(link) => result,
+                result = self.run_pausable_engine(link, &peer, address) => result,
+            };
         }
         self.start_engine(link, &peer, address).await?;
         self.maintain_connection(link).await

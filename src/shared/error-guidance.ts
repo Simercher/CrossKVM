@@ -10,6 +10,31 @@ export function errorGuidance(failure: ActionFailure) {
   const summary =
     translateRuntimeMessage(message).split(/\r?\n/)[0]?.slice(0, 220) ||
     t('未收到错误详情，请导出诊断日志。')
+  // Wayland only lets the other computer control this one. No permission or network setting helps.
+  if (/Wayland/.test(message))
+    return {
+      summary,
+      advice: t(
+        'Wayland 会话中，本机只能由另一台电脑控制。请在“设备配对”中选择“连接在另一台电脑”，或改用 X11 会话。',
+      ),
+      destination: 'pairing',
+      label: t('检查本机身份'),
+    }
+  if (/未检测到图形会话/.test(message))
+    return {
+      summary,
+      advice: t('请先登录 Ubuntu 桌面，再重新开始共享。'),
+      destination: 'activity',
+      label: t('查看活动记录'),
+    }
+  // The GNOME dialog on Wayland, not a permission that system settings hold.
+  if (/已拒绝远程控制权限/.test(message))
+    return {
+      summary,
+      advice: t('在本机重新点击“开始共享”，并在系统弹出的远程控制请求中选择允许。'),
+      destination: 'pairing',
+      label: t('前往设备配对'),
+    }
   if (/辅助功能|权限|accessibility/i.test(message))
     return {
       summary,

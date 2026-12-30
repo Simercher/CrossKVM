@@ -871,9 +871,33 @@
     "en": "The quit protection does not match the engine process",
     "zh-TW": "結束保護引擎身分不相符"
   },
-  "当前键鼠共享仅支持 Ubuntu X11 会话；请注销并在登录界面选择 Ubuntu on Xorg。Wayland 可使用仅切换显示器模式，但暂不支持键鼠共享": {
-    "en": "Input sharing supports only Ubuntu X11 sessions. Log out and choose Ubuntu on Xorg at the login screen. Wayland can use Display Only mode but does not support input sharing yet",
-    "zh-TW": "目前鍵鼠共享只支援 Ubuntu X11 工作階段；請登出並在登入畫面選擇 Ubuntu on Xorg。Wayland 可使用僅切換螢幕模式，但暫不支援鍵鼠共享"
+  "Wayland 会话只支持由另一台电脑控制；请将本机改为键鼠接收端，或改用 X11 会话": {
+    "en": "A Wayland session can only be controlled by the other computer. Set this computer as the client, or use an X11 session",
+    "zh-TW": "Wayland 工作階段只支援由另一台電腦控制；請將本機改為被控電腦，或改用 X11 工作階段"
+  },
+  "未检测到图形会话，无法启动键鼠共享；请登录 Ubuntu 桌面后重试": {
+    "en": "No graphical session was detected, so input sharing cannot start. Log in to the Ubuntu desktop and try again",
+    "zh-TW": "未偵測到圖形工作階段，無法啟動鍵鼠共享；請登入 Ubuntu 桌面後重試"
+  },
+  "已拒绝远程控制权限，共享已停止；如需使用，请重新开始共享并在系统弹窗中选择允许": {
+    "en": "Remote control permission was denied, so sharing stopped. To use it, start sharing again and choose to allow it in the system dialog",
+    "zh-TW": "已拒絕遠端控制權限，共享已停止；如需使用，請重新開始共享，並在系統視窗中選擇允許"
+  },
+  "Ubuntu 屏幕已锁定或关闭，键鼠共享已暂停；请用本机键盘唤醒或解锁，之后会自动恢复": {
+    "en": "The Ubuntu screen is locked or off, so input sharing is paused. Wake or unlock it with its own keyboard and sharing resumes automatically",
+    "zh-TW": "Ubuntu 螢幕已鎖定或關閉，鍵鼠共享已暫停；請用本機鍵盤喚醒或解鎖，之後會自動恢復"
+  },
+  "Ubuntu 屏幕已可使用，正在恢复键鼠共享": {
+    "en": "The Ubuntu screen is available again. Resuming input sharing",
+    "zh-TW": "Ubuntu 螢幕已可使用，正在恢復鍵鼠共享"
+  },
+  "停止共享时出错：{}": {
+    "en": "Error while stopping sharing: {}",
+    "zh-TW": "停止共享時發生錯誤：{}"
+  },
+  "Wayland 会话不允许应用读取鼠标位置": {
+    "en": "Wayland sessions do not allow apps to read the pointer position",
+    "zh-TW": "Wayland 工作階段不允許 App 讀取游標位置"
   },
   "无法读取 Linux DRM 显示设备": {
     "en": "Could not read the Linux DRM display devices",
@@ -3536,10 +3560,10 @@
     "zh-CN": "需要 RandR 1.5",
     "zh-TW": "需要 RandR 1.5"
   },
-  "Wayland is not supported for input control; select Ubuntu on Xorg": {
-    "en": "Wayland is not supported for input control; select Ubuntu on Xorg",
-    "zh-CN": "Wayland 不支持键鼠控制，请在登录时选择 Ubuntu on Xorg",
-    "zh-TW": "Wayland 不支援鍵鼠控制，請在登入時選擇 Ubuntu on Xorg"
+  "Wayland does not allow input control through X11": {
+    "en": "Wayland does not allow input control through X11",
+    "zh-CN": "Wayland 不允许通过 X11 控制键鼠",
+    "zh-TW": "Wayland 不允許透過 X11 控制鍵鼠"
   },
   "Cannot open X11 display": {
     "en": "Cannot open X11 display",

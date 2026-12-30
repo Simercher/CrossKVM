@@ -391,12 +391,15 @@ export function SettingsPage({
         {/* Startup */}
         <StartupSection state={state} busy={busy} onAction={onAction} />
 
-        {/* Linux X11 Support */}
+        {/* Linux keyboard and mouse sharing */}
         {state.platform === 'linux' && (
           <Card>
             <SettingRow
-              title={t('X11 键鼠控制')}
-              meta={t('完整共享需要 X11；Wayland 可使用“仅切换显示器”。')}
+              title={t('键鼠控制')}
+              meta={t('X11 会话可控制另一台电脑，也可被控制；Wayland 会话只支持由另一台电脑控制。')}
+              help={t(
+                '在 Wayland 会话中首次连接时，系统会弹出远程控制权限请求，请选择允许，否则另一台电脑无法控制本机。屏幕锁定或因闲置关闭时，共享会暂停，须在本机解锁或唤醒后才会恢复。',
+              )}
             >
               <div className="flex items-center gap-2">
                 <Badge>
@@ -406,9 +409,7 @@ export function SettingsPage({
                       state.dependencies.accessibility ? 'bg-emerald-500' : 'bg-input',
                     )}
                   />
-                  {state.dependencies.accessibility
-                    ? t('X11 输入桥可用')
-                    : t('当前会话或输入桥不可用')}
+                  {state.dependencies.accessibility ? t('键鼠共享可用') : t('键鼠共享不可用')}
                 </Badge>
                 <Button
                   variant="soft"

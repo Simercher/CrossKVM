@@ -167,6 +167,14 @@ export const enMessages: Record<string, string> = {
   '在系统设置中检查辅助功能权限，返回后重新检测；共享连接需保持就绪。':
     'Check Accessibility permission in System Settings, then return and re-check. Keep sharing ready.',
   '检查共享权限': 'Check Permissions',
+  'Wayland 会话中，本机只能由另一台电脑控制。请在“设备配对”中选择“连接在另一台电脑”，或改用 X11 会话。':
+    'In a Wayland session, this computer can only be controlled by the other computer. Choose “Connected to the other computer” in Pairing, or use an X11 session.',
+  '检查本机身份': 'Check Computer Role',
+  '在本机重新点击“开始共享”，并在系统弹出的远程控制请求中选择允许。':
+    'Click “Start Sharing” on this computer again, then choose to allow it when the system asks for remote control permission.',
+  '前往设备配对': 'Go to Pairing',
+  '请先登录 Ubuntu 桌面，再重新开始共享。':
+    'Log in to the Ubuntu desktop first, then start sharing again.',
   '画面未恢复时先停止共享；若提示本机输出待恢复，可从主界面或托盘选择“恢复本机显示输出”重试。必要时用显示器实体按键选回输入。':
     'Stop sharing if the display does not recover. If local output recovery is pending, use "Restore Local Output" from the app or tray, or use the monitor buttons.',
   '检查显示器配置': 'Check Display Setup',
@@ -520,16 +528,14 @@ export const enMessages: Record<string, string> = {
 
   // Linux support
   'Ubuntu 兼容性（实验性）': 'Ubuntu Compatibility (Experimental)',
-  '完整共享需要 X11；请在登录界面选择 Ubuntu on Xorg。':
-    'Full sharing requires X11; select "Ubuntu on Xorg" at the login screen.',
-  'X11 键鼠控制': 'X11 Input Control',
-  'Wayland / XWayland 暂不支持键鼠共享，也不支持锁屏密码界面控制。':
-    'Wayland / XWayland does not support input sharing or lock-screen control yet.',
-  'X11 输入桥可用': 'X11 input bridge ready',
-  '当前会话或输入桥不可用': 'Session or input bridge unavailable',
+  '键鼠控制': 'Keyboard & Mouse Control',
+  'X11 会话可控制另一台电脑，也可被控制；Wayland 会话只支持由另一台电脑控制。':
+    'X11 sessions can control the other computer or be controlled by it. Wayland sessions can only be controlled by the other computer.',
+  '在 Wayland 会话中首次连接时，系统会弹出远程控制权限请求，请选择允许，否则另一台电脑无法控制本机。屏幕锁定或因闲置关闭时，共享会暂停，须在本机解锁或唤醒后才会恢复。':
+    'The first time you connect in a Wayland session, the system asks for permission to allow remote control. Allow it, or the other computer cannot control this one. Sharing pauses while the screen is locked or turned off after being idle, and resumes once you unlock or wake it on this computer.',
+  '键鼠共享可用': 'Input sharing available',
+  '键鼠共享不可用': 'Input sharing unavailable',
   '重新检测': 'Re-check',
-  '显示器切换使用 ddcutil。请开启显示器 DDC/CI，加载 i2c-dev，并确认当前用户有 /dev/i2c-* 访问权限；通常需要加入 i2c 组后重新登录。无需以 root 运行应用。 Wayland 可使用“仅切换显示器”，全局快捷键可能不可用，请用界面或托盘按钮。':
-    'Display switching uses ddcutil. Enable DDC/CI on your monitor, load i2c-dev, and grant /dev/i2c-* access (usually via the i2c group + re-login). No root required. Wayland supports Display Only mode via UI or tray buttons.',
 
   // Modifier & operation mode settings
   '跨系统修饰键映射': 'Cross-OS Modifier Mapping',
@@ -1072,8 +1078,6 @@ export const enMessages: Record<string, string> = {
   '先测试另一台输入，再测试切回本机，并分别确认画面。若黑屏或无法切回，请用显示器实体按键恢复。':
     'Test the other input first, then test switching back, and check the picture each time. If the screen stays black or does not switch back, use the physical buttons on the monitor.',
   '已复制': 'Copied',
-  '完整共享需要 X11；Wayland 可使用“仅切换显示器”。':
-    'Full sharing requires X11. On Wayland, use “Display Only”.',
   '安装、更新和移除需要管理员授权。':
     'Installing, updating and removing need administrator approval.',
   '检测本应用的切换权限，返回应用时自动刷新。':

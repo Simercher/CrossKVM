@@ -54,6 +54,10 @@ impl Runtime {
         let mut guard = self.engine.lock().await;
         ensure!(self.current(link), "共享会话已结束");
         ensure!(guard.is_none(), "上一份引擎尚未退出");
+        // Locked while waiting for the locks above; the unlock starts it.
+        if self.lock_pause.locked() {
+            return Ok(());
+        }
         let open_edges = if cfg!(any(windows, target_os = "macos")) {
             windows_provider_edges(&self.snapshot().await)
         } else {
@@ -395,6 +399,9 @@ impl Runtime {
         } = side;
         let this = self.clone();
         let context = link.clone();
+        let asks_permission = !host && self.platform.wayland_session();
+        let locks = self.lock_pause.screen.state().locks;
+        let mut portal_failures = lock_pause::PortalFailures::default();
         tokio::spawn(async move {
             loop {
                 let next = tokio::select! {
@@ -407,6 +414,35 @@ impl Runtime {
                 };
                 if !this.current(&context) || event_cancel.is_cancelled() {
                     break;
+                }
+                if asks_permission {
+                    let ended = match &event {
+                        engine::Event::Ipc(line) => line == "observerDisconnected",
+                        engine::Event::Exited(_) => true,
+                        _ => false,
+                    };
+                    let mut skipped = Vec::new();
+                    let denied = remote_permission::reports_denial(&event)
+                        || ended && remote_permission::denial_follows(&mut rx, &mut skipped).await;
+                    if denied || ended || portal_failures.begins(&event) {
+                        // A lock ends the permission too. The session's own task
+                        // then stops this engine and starts one after the unlock.
+                        let locked = tokio::select! {
+                            biased;
+                            _ = event_cancel.cancelled() => break,
+                            locked = this.lock_pause.follows(locks) => locked,
+                        };
+                        if locked || !this.current(&context) {
+                            break;
+                        }
+                    }
+                    if denied {
+                        this.stop_after_denied_permission(&context).await;
+                        break;
+                    }
+                    for line in skipped.iter().filter(|line| is_error_line(line)) {
+                        this.diagnostic_line(line).await;
+                    }
                 }
                 match event {
                     engine::Event::EmergencyReturn => {
@@ -556,12 +592,7 @@ impl Runtime {
                             )
                             .await;
                         }
-                        if (lower.contains("failed")
-                            || lower.contains("cannot")
-                            || lower.contains("error")
-                            || engine::is_socket_failure(&line))
-                            && !lower.contains("screenbridge-probe")
-                        {
+                        if is_error_line(&line) {
                             this.diagnostic_line(&line).await;
                         }
                     }
@@ -584,25 +615,136 @@ impl Runtime {
     pub(super) async fn diagnostic_line(&self, line: &str) {
         let mut i = self.inner.lock().await;
         let now = std::time::Instant::now();
-        if let Some((last, count, when)) = &mut i.diagnostic_line {
-            if last == line && now.duration_since(*when) < Duration::from_secs(5) {
-                *count += 1;
-                return;
+        if let Some(last) = &mut i.diagnostic_line {
+            let repeats = without_timestamp(&last.line) == without_timestamp(line)
+                && now.duration_since(last.seen) < Duration::from_secs(5);
+            if repeats {
+                last.count += 1;
+                last.seen = now;
+                if now.duration_since(last.recorded) < REPEAT_RECORD_INTERVAL {
+                    return;
+                }
+                last.recorded = now;
             }
-            let summary = (*count > 1).then(|| json!({"line":last,"count":count}));
+            let summary = (last.count > 1).then(|| json!({"line":last.line,"count":last.count}));
             if let Some(summary) = summary {
                 let _ = i.diagnostics.record("engine.repeated", summary);
             }
+            if repeats {
+                return;
+            }
         }
-        i.diagnostic_line = Some((line.into(), 1, now));
+        i.diagnostic_line = Some(RepeatedLine {
+            line: line.into(),
+            count: 1,
+            seen: now,
+            recorded: now,
+        });
         drop(i);
         self.log("error", line).await;
     }
 }
 
+/// How often the diagnostics file notes that an engine error still repeats.
+const REPEAT_RECORD_INTERVAL: Duration = Duration::from_secs(60);
+
+/// The engine error logged last, which is not logged again while it repeats.
+pub(super) struct RepeatedLine {
+    line: String,
+    count: u64,
+    seen: std::time::Instant,
+    recorded: std::time::Instant,
+}
+
+fn is_error_line(line: &str) -> bool {
+    let lower = line.to_lowercase();
+    (lower.contains("failed")
+        || lower.contains("cannot")
+        || lower.contains("error")
+        || engine::is_socket_failure(line))
+        && !lower.contains("screenbridge-probe")
+}
+
+/// An engine line without its leading `[2026-12-30T10:00:00.123]`, which
+/// differs even when the engine repeats itself.
+fn without_timestamp(line: &str) -> &str {
+    line.strip_prefix('[')
+        .filter(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
+        .and_then(|rest| rest.split_once("] "))
+        .map_or(line, |(_, message)| message)
+}
+
 #[cfg(test)]
 mod edge_policy_tests {
     use super::*;
+
+    #[tokio::test]
+    async fn repeated_engine_errors_with_new_timestamps_are_logged_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let rt = super::super::pointer_bridge::tests::fixture(dir.path(), "client");
+        let line = |second: u32, message: &str| {
+            format!("[2026-12-30T10:00:0{second}.12{second}] ERROR: {message}")
+        };
+        for second in 0..4 {
+            rt.diagnostic_line(&line(second, "CreateSession failed"))
+                .await;
+        }
+        rt.diagnostic_line(&line(4, "cannot open clipboard")).await;
+
+        let logs = rt.snapshot().await.logs;
+        let count = |text: &str| logs.iter().filter(|l| l.message.contains(text)).count();
+        assert_eq!(count("CreateSession failed"), 1);
+        assert_eq!(count(&line(0, "CreateSession failed")), 1);
+        assert_eq!(count("cannot open clipboard"), 1);
+    }
+
+    #[tokio::test]
+    async fn an_engine_error_that_goes_on_after_a_restart_is_shown_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let rt = super::super::pointer_bridge::tests::fixture(dir.path(), "client");
+        rt.diagnostic_line("ERROR: a").await;
+        rt.inner.lock().await.begin_run(false);
+        assert!(rt.snapshot().await.last_error.is_none());
+        rt.diagnostic_line("ERROR: a").await;
+        assert_eq!(rt.snapshot().await.last_error.as_deref(), Some("ERROR: a"));
+    }
+
+    fn repeats_recorded(directory: &std::path::Path) -> usize {
+        std::fs::read_to_string(directory.join("logs/deskflow-ddc.jsonl"))
+            .unwrap()
+            .matches("engine.repeated")
+            .count()
+    }
+
+    #[tokio::test]
+    async fn a_long_series_of_one_error_is_noted_in_the_diagnostics() {
+        let dir = tempfile::tempdir().unwrap();
+        let rt = super::super::pointer_bridge::tests::fixture(dir.path(), "client");
+        for _ in 0..2 {
+            rt.diagnostic_line("ERROR: a").await;
+        }
+        assert_eq!(repeats_recorded(dir.path()), 0);
+        {
+            let mut i = rt.inner.lock().await;
+            let recorded = &mut i.diagnostic_line.as_mut().unwrap().recorded;
+            *recorded = recorded.checked_sub(REPEAT_RECORD_INTERVAL).unwrap();
+        }
+        for _ in 0..2 {
+            rt.diagnostic_line("ERROR: a").await;
+        }
+        assert_eq!(repeats_recorded(dir.path()), 1);
+        assert_eq!(rt.snapshot().await.logs.len(), 1);
+    }
+
+    #[test]
+    fn only_a_leading_timestamp_is_ignored() {
+        assert_eq!(
+            without_timestamp("[2026-12-30T10:00:00] ERROR: a"),
+            "ERROR: a"
+        );
+        assert_eq!(without_timestamp("[tls] failed"), "[tls] failed");
+        assert_eq!(without_timestamp("failed [1] a"), "failed [1] a");
+    }
 
     #[tokio::test]
     async fn input_goes_back_only_to_a_peer_the_user_can_see() {

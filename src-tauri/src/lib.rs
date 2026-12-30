@@ -13,6 +13,7 @@ pub mod platform;
 pub mod linux;
 pub mod pointer;
 pub mod protocol;
+mod screen_lock;
 pub mod startup;
 pub mod store;
 mod system_events;
