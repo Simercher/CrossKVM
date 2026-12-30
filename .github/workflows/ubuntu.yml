@@ -25,10 +25,22 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04
+            ubuntu: '24.04'
             arch: x64
             qt-host: linux
             qt-arch: linux_gcc_64
           - os: ubuntu-24.04-arm
+            ubuntu: '24.04'
+            arch: arm64
+            qt-host: linux_arm64
+            qt-arch: linux_gcc_arm64
+          - os: ubuntu-26.04
+            ubuntu: '26.04'
+            arch: x64
+            qt-host: linux
+            qt-arch: linux_gcc_64
+          - os: ubuntu-26.04-arm
+            ubuntu: '26.04'
             arch: arm64
             qt-host: linux_arm64
             qt-arch: linux_gcc_arm64
@@ -39,6 +51,18 @@ jobs:
       QT_QPA_PLATFORM: offscreen
     steps:
       - uses: actions/checkout@v4
+      # The 26.04 x64 image ships amd64v3 packages, whose GCC targets x86-64-v3 by
+      # default. Restore the baseline toolchain so the .deb runs on every amd64 CPU.
+      # https://github.com/actions/runner-images/issues/15409
+      - name: Restore the baseline amd64 toolchain
+        if: matrix.ubuntu == '26.04' && matrix.arch == 'x64'
+        run: |
+          echo 'APT::Architecture-Variants "";' | sudo tee /etc/apt/apt.conf.d/zz-no-arch-variants
+          sudo apt-get update
+          sudo apt-get install -y --reinstall --allow-downgrades \
+            gcc-15-x86-64-linux-gnu g++-15-x86-64-linux-gnu cpp-15-x86-64-linux-gnu \
+            libgcc-15-dev libstdc++-15-dev libc6-dev
+          cc -Q --help=target | grep -E '^ +-march= +x86-64$'
       - name: Install desktop and build dependencies
         run: |
           sudo apt-get update
@@ -66,12 +90,14 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          # The automatic key does not include the Ubuntu version.
+          key: ubuntu-${{ matrix.ubuntu }}
           cache-on-failure: true
       - uses: actions/cache@v4
         with:
           path: .engine-cache
-          key: ubuntu-24.04-${{ matrix.arch }}-deskflow-1.27-qt6.8.3-${{ hashFiles('scripts/prepare-engine*.mjs') }}
-          restore-keys: ubuntu-24.04-${{ matrix.arch }}-deskflow-1.27-qt6.8.3-
+          key: ubuntu-${{ matrix.ubuntu }}-${{ matrix.arch }}-deskflow-1.27-qt6.8.3-${{ hashFiles('scripts/prepare-engine*.mjs') }}
+          restore-keys: ubuntu-${{ matrix.ubuntu }}-${{ matrix.arch }}-deskflow-1.27-qt6.8.3-
       - run: pnpm install --frozen-lockfile
       - run: pnpm prepare:engine
       - run: pnpm typecheck
@@ -84,9 +110,22 @@ jobs:
           cargo test --locked --manifest-path src-tauri/Cargo.toml --test bundled_runtime -- --ignored
       - name: Build Ubuntu package
         run: pnpm pack:linux
+      - name: Check that the package runs on baseline amd64 CPUs
+        if: matrix.arch == 'x64'
+        run: |
+          unpacked="$RUNNER_TEMP/deb"
+          dpkg-deb -x src-tauri/target/release/bundle/deb/*.deb "$unpacked"
+          find "$unpacked" -name runtime.tar.gz -execdir tar -xzf {} \;
+          test -n "$(find "$unpacked" -name deskflow-core -type f)"
+          find "$unpacked" -type f -exec readelf -nW {} + > "$RUNNER_TEMP/elf-notes.txt" 2>/dev/null || true
+          grep -q 'GNU_PROPERTY\|Build ID' "$RUNNER_TEMP/elf-notes.txt"
+          if grep -E 'x86 ISA needed:.*x86-64-v[234]' "$RUNNER_TEMP/elf-notes.txt"; then
+            echo '::error::The package contains binaries that need x86-64-v2 or newer.'
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
         with:
-          name: deskflow-ddc-ubuntu-24.04-${{ matrix.arch }}-experimental
+          name: deskflow-ddc-ubuntu-${{ matrix.ubuntu }}-${{ matrix.arch }}-experimental
           path: src-tauri/target/release/bundle/deb/*.deb
           if-no-files-found: error
           retention-days: 7
