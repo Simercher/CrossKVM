@@ -62,7 +62,9 @@ jobs:
           sudo apt-get install -y --reinstall --allow-downgrades \
             gcc-15-x86-64-linux-gnu g++-15-x86-64-linux-gnu cpp-15-x86-64-linux-gnu \
             libgcc-15-dev libstdc++-15-dev libc6-dev
-          cc -Q --help=target | grep -E '^ +-march= +x86-64$'
+          march="$(cc -Q --help=target | awk '$1 == "-march=" { print $2 }')"
+          echo "Default -march: $march"
+          test "$march" = x86-64
       - name: Install desktop and build dependencies
         run: |
           sudo apt-get update
